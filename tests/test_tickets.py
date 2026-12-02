@@ -13,13 +13,21 @@ from sqlalchemy.engine import Engine, make_url
 
 from ticket_triage.config import normalize_database_url
 from ticket_triage.main import app
+from ticket_triage.seed import DEV_AGENT_EMAIL, DEV_AGENT_PASSWORD
 
 pytestmark = pytest.mark.uses_database
 
 
 @pytest.fixture
-def client() -> Iterator[TestClient]:
+def client(_isolate_ticket_tests: None) -> Iterator[TestClient]:
     with TestClient(app) as test_client:
+        response = test_client.post(
+            "/auth/token",
+            data={"username": DEV_AGENT_EMAIL, "password": DEV_AGENT_PASSWORD},
+        )
+        assert response.status_code == 200, response.text
+        token = response.json()["access_token"]
+        test_client.headers["Authorization"] = f"Bearer {token}"
         yield test_client
 
 
@@ -80,7 +88,7 @@ def test_list_filters_by_status_and_pages(client: TestClient) -> None:
     ).json()
     third = client.post(
         "/tickets",
-        json=_payload(title="Third", status="closed"),
+        json=_payload(title="Third", status="resolved"),
     ).json()
 
     open_only = client.get("/tickets", params={"status": "open"})

@@ -1,7 +1,9 @@
-"""Insert a few fictional tickets when the table is empty.
+"""Insert fictional tickets and two dev-only users.
 
 Run after migrations: ``python -m ticket_triage.seed``.
-Each sample is written so the rules assign a different category.
+Tickets are inserted only when the table is empty. The dev users are
+inserted when their emails are missing. Passwords are for local
+development and are documented in the README.
 """
 
 from dataclasses import dataclass
@@ -10,8 +12,15 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from ticket_triage.db import get_session_factory
-from ticket_triage.models import Ticket, TicketStatus
+from ticket_triage.models import Ticket, TicketStatus, User, UserRole
+from ticket_triage.security import hash_password
 from ticket_triage.triage import triage
+
+# Local development only. These are not production credentials.
+DEV_ADMIN_EMAIL = "admin@example.com"
+DEV_ADMIN_PASSWORD = "dev-admin-password"
+DEV_AGENT_EMAIL = "agent@example.com"
+DEV_AGENT_PASSWORD = "dev-agent-password"
 
 
 @dataclass(frozen=True)
@@ -75,30 +84,57 @@ def _sample_tickets() -> list[Ticket]:
     return tickets
 
 
-def seed(session: Session) -> int:
-    """Insert the sample tickets. Return how many rows were inserted.
+def dev_users() -> list[User]:
+    """The two local-development accounts, with hashed passwords."""
+    return [
+        User(
+            email=DEV_ADMIN_EMAIL,
+            hashed_password=hash_password(DEV_ADMIN_PASSWORD),
+            role=UserRole.admin,
+            is_active=True,
+        ),
+        User(
+            email=DEV_AGENT_EMAIL,
+            hashed_password=hash_password(DEV_AGENT_PASSWORD),
+            role=UserRole.agent,
+            is_active=True,
+        ),
+    ]
 
-    A second run does nothing so the command is safe to repeat.
+
+def seed(session: Session) -> tuple[int, int]:
+    """Insert sample tickets and any missing dev users.
+
+    Returns ``(tickets_inserted, users_inserted)``. Ticket seeding is skipped
+    when the table already has rows. Each dev user is skipped when that email
+    is already present.
     """
-    samples = _sample_tickets()
-    existing = session.scalar(select(func.count()).select_from(Ticket))
-    if existing:
-        return 0
-    session.add_all(samples)
+    existing_tickets = session.scalar(select(func.count()).select_from(Ticket))
+    tickets = [] if existing_tickets else _sample_tickets()
+    users = [
+        user
+        for user in dev_users()
+        if session.scalar(select(User.id).where(User.email == user.email)) is None
+    ]
+    session.add_all([*tickets, *users])
     session.commit()
-    return len(samples)
+    return len(tickets), len(users)
 
 
 def main() -> None:
     session = get_session_factory()()
     try:
-        inserted = seed(session)
+        tickets, users = seed(session)
     finally:
         session.close()
-    if inserted == 0:
+    if tickets == 0:
         print("Tickets already present; nothing to seed.")
-        return
-    print(f"Seeded {inserted} fictional tickets.")
+    else:
+        print(f"Seeded {tickets} fictional tickets.")
+    if users == 0:
+        print("Dev users already present.")
+    else:
+        print(f"Seeded {users} dev users. Passwords are in the README.")
 
 
 if __name__ == "__main__":

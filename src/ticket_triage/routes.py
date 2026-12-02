@@ -7,8 +7,9 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ticket_triage.db import get_session
-from ticket_triage.models import Ticket, TicketStatus
+from ticket_triage.models import Ticket, TicketStatus, User, UserRole
 from ticket_triage.schemas import TicketCreate, TicketRead, TicketUpdate
+from ticket_triage.security import CurrentUser
 from ticket_triage.triage import triage
 
 router = APIRouter(prefix="/tickets", tags=["tickets"])
@@ -38,6 +39,11 @@ def _apply_triage(ticket: Ticket, stated_priority: str | None = None) -> None:
     ticket.triage_overridden = False
 
 
+def _reject_agent_close(user: User, status: TicketStatus | None) -> None:
+    if status == TicketStatus.closed and user.role != UserRole.admin:
+        raise HTTPException(status_code=403, detail="Only an admin can close a ticket")
+
+
 def _manual_reason(ticket: Ticket) -> str:
     return (
         "Manual override. "
@@ -47,7 +53,10 @@ def _manual_reason(ticket: Ticket) -> str:
 
 
 @router.post("", response_model=TicketRead, status_code=201)
-def create_ticket(payload: TicketCreate, session: DbSession) -> Ticket:
+def create_ticket(
+    payload: TicketCreate, user: CurrentUser, session: DbSession
+) -> Ticket:
+    _reject_agent_close(user, payload.status)
     ticket = Ticket(
         title=payload.title,
         description=payload.description,
@@ -61,6 +70,7 @@ def create_ticket(payload: TicketCreate, session: DbSession) -> Ticket:
 
 @router.get("", response_model=list[TicketRead])
 def list_tickets(
+    _user: CurrentUser,
     session: DbSession,
     status: Annotated[TicketStatus | None, Query()] = None,
     limit: Annotated[int, Query(ge=1, le=100)] = 20,
@@ -75,14 +85,21 @@ def list_tickets(
 
 
 @router.get("/{ticket_id}", response_model=TicketRead)
-def get_ticket(ticket_id: int, session: DbSession) -> Ticket:
+def get_ticket(ticket_id: int, _user: CurrentUser, session: DbSession) -> Ticket:
     return _get_or_404(session, ticket_id)
 
 
 @router.patch("/{ticket_id}", response_model=TicketRead)
-def update_ticket(ticket_id: int, payload: TicketUpdate, session: DbSession) -> Ticket:
+def update_ticket(
+    ticket_id: int,
+    payload: TicketUpdate,
+    user: CurrentUser,
+    session: DbSession,
+) -> Ticket:
     ticket = _get_or_404(session, ticket_id)
     changes = payload.model_dump(exclude_unset=True)
+    if changes.get("status") == TicketStatus.closed:
+        _reject_agent_close(user, TicketStatus.closed)
     for field, value in changes.items():
         setattr(ticket, field, value)
     if "priority" in changes or "category" in changes:
@@ -92,7 +109,7 @@ def update_ticket(ticket_id: int, payload: TicketUpdate, session: DbSession) -> 
 
 
 @router.post("/{ticket_id}/retriage", response_model=TicketRead)
-def retriage_ticket(ticket_id: int, session: DbSession) -> Ticket:
+def retriage_ticket(ticket_id: int, _user: CurrentUser, session: DbSession) -> Ticket:
     """Run the rules again. A manual priority or category is left in place."""
     ticket = _get_or_404(session, ticket_id)
     if ticket.triage_overridden:
