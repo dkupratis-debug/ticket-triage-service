@@ -1,0 +1,135 @@
+"""API tests for tickets.
+
+Requests go through the test database ``ticket_triage_test``, not the
+database named in ``DATABASE_URL``.
+"""
+
+import os
+from collections.abc import Iterator
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy.engine import Engine, make_url
+
+from ticket_triage.config import normalize_database_url
+from ticket_triage.main import app
+
+pytestmark = pytest.mark.uses_database
+
+
+@pytest.fixture
+def client() -> Iterator[TestClient]:
+    with TestClient(app) as test_client:
+        yield test_client
+
+
+def _payload(**overrides: object) -> dict[str, object]:
+    body: dict[str, object] = {
+        "title": "Printer jam on floor 3",
+        "description": "The shared printer on floor 3 stops halfway through a job.",
+        "customer_email": "alex.morgan@example.com",
+    }
+    body.update(overrides)
+    return body
+
+
+def test_ticket_tests_use_a_separate_database(engine: Engine) -> None:
+    configured = os.environ.get("DATABASE_URL")
+    assert configured is not None
+    application_database = make_url(normalize_database_url(configured)).database
+    assert engine.url.database == "ticket_triage_test"
+    assert application_database != "ticket_triage_test"
+
+
+def test_create_ticket_defaults_status_and_triage_fields(client: TestClient) -> None:
+    response = client.post("/tickets", json=_payload())
+
+    assert response.status_code == 201
+    body = response.json()
+    assert body["title"] == "Printer jam on floor 3"
+    assert body["customer_email"] == "alex.morgan@example.com"
+    assert body["status"] == "open"
+    assert body["priority"] is None
+    assert body["category"] is None
+    assert isinstance(body["id"], int)
+    assert body["created_at"]
+    assert body["updated_at"]
+
+
+def test_create_rejects_invalid_bodies(client: TestClient) -> None:
+    missing = client.post("/tickets", json={"title": "Missing the rest"})
+    blank = client.post("/tickets", json=_payload(title="   "))
+    bad_email = client.post("/tickets", json=_payload(customer_email="not-an-email"))
+    unknown = client.post("/tickets", json=_payload(queue="billing"))
+
+    assert missing.status_code == 422
+    assert blank.status_code == 422
+    assert bad_email.status_code == 422
+    assert unknown.status_code == 422
+
+
+def test_list_filters_by_status_and_pages(client: TestClient) -> None:
+    assert client.get("/tickets").json() == []
+
+    first = client.post("/tickets", json=_payload(title="First")).json()
+    second = client.post(
+        "/tickets",
+        json=_payload(title="Second", status="in_progress"),
+    ).json()
+    third = client.post(
+        "/tickets",
+        json=_payload(title="Third", status="closed"),
+    ).json()
+
+    open_only = client.get("/tickets", params={"status": "open"})
+    page = client.get("/tickets", params={"limit": 2, "offset": 0})
+    next_page = client.get("/tickets", params={"limit": 2, "offset": 2})
+    past_end = client.get("/tickets", params={"offset": 10})
+    bad_status = client.get("/tickets", params={"status": "done"})
+    bad_limit = client.get("/tickets", params={"limit": 0})
+
+    assert [item["id"] for item in open_only.json()] == [first["id"]]
+    assert [item["id"] for item in page.json()] == [third["id"], second["id"]]
+    assert [item["id"] for item in next_page.json()] == [first["id"]]
+    assert past_end.json() == []
+    assert bad_status.status_code == 422
+    assert bad_limit.status_code == 422
+
+
+def test_get_ticket_and_missing(client: TestClient) -> None:
+    created = client.post("/tickets", json=_payload()).json()
+
+    found = client.get(f"/tickets/{created['id']}")
+    missing = client.get("/tickets/999999")
+    not_an_id = client.get("/tickets/abc")
+
+    assert found.status_code == 200
+    assert found.json()["id"] == created["id"]
+    assert missing.status_code == 404
+    assert missing.json() == {"detail": "Ticket not found"}
+    assert not_an_id.status_code == 422
+
+
+def test_patch_updates_status_and_clears_priority(client: TestClient) -> None:
+    created = client.post(
+        "/tickets",
+        json=_payload(priority="high", category="access"),
+    ).json()
+
+    patched = client.patch(
+        f"/tickets/{created['id']}",
+        json={"status": "resolved", "priority": None},
+    )
+    missing = client.patch("/tickets/999999", json={"status": "closed"})
+    null_title = client.patch(f"/tickets/{created['id']}", json={"title": None})
+
+    assert patched.status_code == 200
+    body = patched.json()
+    assert body["status"] == "resolved"
+    assert body["priority"] is None
+    assert body["category"] == "access"
+    assert body["title"] == created["title"]
+    assert body["updated_at"] >= created["updated_at"]
+    assert missing.status_code == 404
+    assert missing.json() == {"detail": "Ticket not found"}
+    assert null_title.status_code == 422
