@@ -1,5 +1,4 @@
-# Local stack. DATABASE_URL is passed through for later milestones.
-# The app does not open a database connection yet.
+# Local stack. The entrypoint applies Alembic migrations, then starts the API.
 services:
   app:
     build: .
@@ -7,6 +6,7 @@ services:
       - "8000:8000"
     environment:
       DATABASE_URL: ${DATABASE_URL:-postgresql://ticket:ticket@db:5432/ticket_triage}
+    command: ["/app/docker-entrypoint.sh"]
     depends_on:
       db:
         condition: service_healthy

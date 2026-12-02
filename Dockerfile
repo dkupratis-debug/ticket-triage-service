@@ -5,10 +5,13 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
-COPY pyproject.toml README.md ./
+COPY pyproject.toml README.md alembic.ini ./
 COPY src ./src
+COPY alembic ./alembic
+COPY docker/entrypoint.sh /app/docker-entrypoint.sh
 
-RUN pip install --no-cache-dir --disable-pip-version-check --root-user-action=ignore .
+RUN pip install --no-cache-dir --disable-pip-version-check --root-user-action=ignore . \
+    && chmod +x /app/docker-entrypoint.sh
 
 # The server does not need root. Bind to 8000, which is unprivileged.
 RUN useradd --create-home --system --user-group app

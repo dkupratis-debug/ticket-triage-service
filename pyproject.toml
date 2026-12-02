@@ -12,7 +12,11 @@ license = "MIT"
 license-files = ["LICENSE"]
 authors = [{ name = "David Kupratis" }]
 dependencies = [
+    "alembic>=1.14",
+    "email-validator>=2.2",
     "fastapi>=0.115",
+    "psycopg[binary]>=3.2",
+    "sqlalchemy>=2",
     "uvicorn>=0.32",
 ]
 
@@ -34,6 +38,9 @@ where = ["src"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src"]
+markers = [
+    "uses_database: test needs PostgreSQL and DATABASE_URL",
+]
 
 [tool.ruff]
 target-version = "py312"
