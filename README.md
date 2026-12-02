@@ -89,7 +89,7 @@ Creating a ticket runs the triage rules. `priority` on that request is the prior
 | Method | Path | What it does |
 | --- | --- | --- |
 | `POST` | `/tickets` | Create a ticket and triage it. Status defaults to `open`. Returns 201. |
-| `GET` | `/tickets` | List tickets, newest first. Query: `status`, `limit` (1–100, default 20), `offset` (default 0). |
+| `GET` | `/tickets` | List tickets, newest first. Query: `status`, `category`, `priority`, `limit` (1–100, default 20), `offset` (default 0). |
 | `GET` | `/tickets/{id}` | Fetch one ticket. Unknown id returns 404. |
 | `PATCH` | `/tickets/{id}` | Change any subset of the fields. Omitted fields stay. Setting `priority` or `category` locks them. |
 | `POST` | `/tickets/{id}/retriage` | Run the rules again. A manual priority or category stays as it was. |
@@ -125,6 +125,8 @@ cd web
 npm install
 npm run dev
 ```
+
+The list loads 20 tickets at a time and sends the status, category, and priority filters to the API, so older tickets stay reachable with Next.
 
 Vite serves <http://localhost:5173>. The API must allow that origin. `CORS_ORIGINS` in `.env.example` lists the local UI origins. The API rejects `*` so a production config cannot silently allow every site. Restart the API after changing the variable.
 

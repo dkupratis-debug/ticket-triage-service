@@ -69,7 +69,23 @@ function installFetch(user: User, ticketRows: Ticket[] | 'unauthorized' = ticket
         if (ticketRows === 'unauthorized') {
           return json({ detail: 'Could not validate credentials' }, 401)
         }
-        return json(ticketRows)
+        const parsed = new URL(path)
+        let rows = ticketRows
+        const status = parsed.searchParams.get('status')
+        const category = parsed.searchParams.get('category')
+        const priority = parsed.searchParams.get('priority')
+        if (status) {
+          rows = rows.filter((ticket) => ticket.status === status)
+        }
+        if (category) {
+          rows = rows.filter((ticket) => ticket.category === category)
+        }
+        if (priority) {
+          rows = rows.filter((ticket) => ticket.priority === priority)
+        }
+        const offset = Number(parsed.searchParams.get('offset') ?? '0')
+        const limit = Number(parsed.searchParams.get('limit') ?? '20')
+        return json(rows.slice(offset, offset + limit))
       }
       return json({ detail: 'not found' }, 404)
     }),

@@ -34,14 +34,30 @@ export function fetchMe(token: string, onUnauthorized: () => void): Promise<User
   return request<User>('/auth/me', token, { method: 'GET' }, onUnauthorized)
 }
 
+export const TICKET_PAGE_SIZE = 20
+
 export function listTickets(
   token: string,
   onUnauthorized: () => void,
-  status: TicketStatus | '',
+  filters: {
+    status: TicketStatus | ''
+    category: Category | ''
+    priority: Priority | ''
+    offset: number
+  },
 ): Promise<Ticket[]> {
-  const params = new URLSearchParams({ limit: '100' })
-  if (status !== '') {
-    params.set('status', status)
+  const params = new URLSearchParams({
+    limit: String(TICKET_PAGE_SIZE),
+    offset: String(filters.offset),
+  })
+  if (filters.status !== '') {
+    params.set('status', filters.status)
+  }
+  if (filters.category !== '') {
+    params.set('category', filters.category)
+  }
+  if (filters.priority !== '') {
+    params.set('priority', filters.priority)
   }
   return request<Ticket[]>(`/tickets?${params.toString()}`, token, { method: 'GET' }, onUnauthorized)
 }

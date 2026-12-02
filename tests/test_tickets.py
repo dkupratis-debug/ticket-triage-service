@@ -106,6 +106,31 @@ def test_list_filters_by_status_and_pages(client: TestClient) -> None:
     assert bad_limit.status_code == 422
 
 
+def test_list_filters_by_category_and_priority(client: TestClient) -> None:
+    billing = client.post(
+        "/tickets",
+        json=_payload(
+            title="Invoice",
+            description="April's invoice charges tax for the wrong state.",
+        ),
+    ).json()
+    client.post(
+        "/tickets",
+        json=_payload(
+            title="Footer",
+            description="The wording in the footer uses the wrong colour.",
+        ),
+    )
+
+    listed = client.get(
+        "/tickets",
+        params={"category": "billing", "priority": "normal"},
+    )
+
+    assert listed.status_code == 200
+    assert [item["id"] for item in listed.json()] == [billing["id"]]
+
+
 def test_get_ticket_and_missing(client: TestClient) -> None:
     created = client.post("/tickets", json=_payload()).json()
 

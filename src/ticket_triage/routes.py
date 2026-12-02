@@ -10,7 +10,7 @@ from ticket_triage.db import get_session
 from ticket_triage.models import Ticket, TicketStatus, User, UserRole
 from ticket_triage.schemas import TicketCreate, TicketRead, TicketUpdate
 from ticket_triage.security import CurrentUser
-from ticket_triage.triage import triage
+from ticket_triage.triage import TicketCategory, TicketPriority, triage
 
 router = APIRouter(prefix="/tickets", tags=["tickets"])
 
@@ -73,13 +73,19 @@ def list_tickets(
     _user: CurrentUser,
     session: DbSession,
     status: Annotated[TicketStatus | None, Query()] = None,
+    category: Annotated[TicketCategory | None, Query()] = None,
+    priority: Annotated[TicketPriority | None, Query()] = None,
     limit: Annotated[int, Query(ge=1, le=100)] = 20,
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> list[Ticket]:
-    """Newest tickets first. ``status`` filters; ``limit`` and ``offset`` page."""
+    """Newest first. Filters and ``limit``/``offset`` run in the database."""
     statement = select(Ticket).order_by(Ticket.created_at.desc(), Ticket.id.desc())
     if status is not None:
         statement = statement.where(Ticket.status == status)
+    if category is not None:
+        statement = statement.where(Ticket.category == category.value)
+    if priority is not None:
+        statement = statement.where(Ticket.priority == priority.value)
     statement = statement.limit(limit).offset(offset)
     return list(session.scalars(statement).all())
 
