@@ -64,6 +64,27 @@ def test_login_rejects_unknown_email_and_bad_password(client: TestClient) -> Non
     assert wrong.json()["detail"] == unknown.json()["detail"]
 
 
+def test_created_password_keeps_surrounding_spaces(client: TestClient) -> None:
+    token = _login(client, DEV_ADMIN_EMAIL, DEV_ADMIN_PASSWORD).json()["access_token"]
+    created = client.post(
+        "/users",
+        headers=_bearer(token),
+        json={
+            "email": " spaced.user@example.com ",
+            "password": "  dev-password  ",
+            "role": "agent",
+        },
+    )
+
+    kept = _login(client, "spaced.user@example.com", "  dev-password  ")
+    stripped = _login(client, "spaced.user@example.com", "dev-password")
+
+    assert created.status_code == 201
+    assert created.json()["email"] == "spaced.user@example.com"
+    assert kept.status_code == 200
+    assert stripped.status_code == 401
+
+
 def test_inactive_user_cannot_log_in(client: TestClient, engine: Engine) -> None:
     with Session(engine) as session:
         user = session.scalar(select(User).where(User.email == DEV_AGENT_EMAIL))
