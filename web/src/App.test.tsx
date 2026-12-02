@@ -123,7 +123,8 @@ test('an admin sees users and can close a ticket', async () => {
   render(<App />)
 
   expect(await screen.findByRole('link', { name: 'Users' })).toBeInTheDocument()
-  await user.click(screen.getByRole('link', { name: 'Cannot sign in' }))
+  const ticket = await screen.findByRole('link', { name: 'Cannot sign in' })
+  await user.click(ticket)
   expect(await screen.findByRole('button', { name: 'Close ticket' })).toBeInTheDocument()
 })
 
