@@ -49,8 +49,10 @@ def test_create_ticket_defaults_status_and_triage_fields(client: TestClient) -> 
     assert body["title"] == "Printer jam on floor 3"
     assert body["customer_email"] == "alex.morgan@example.com"
     assert body["status"] == "open"
-    assert body["priority"] is None
-    assert body["category"] is None
+    assert body["priority"] == "normal"
+    assert body["category"] == "other"
+    assert body["triage_overridden"] is False
+    assert "Category is other" in body["triage_reason"]
     assert isinstance(body["id"], int)
     assert body["created_at"]
     assert body["updated_at"]
@@ -110,26 +112,59 @@ def test_get_ticket_and_missing(client: TestClient) -> None:
     assert not_an_id.status_code == 422
 
 
-def test_patch_updates_status_and_clears_priority(client: TestClient) -> None:
-    created = client.post(
-        "/tickets",
-        json=_payload(priority="high", category="access"),
-    ).json()
+def test_patch_status_and_manual_priority_override(client: TestClient) -> None:
+    created = client.post("/tickets", json=_payload()).json()
 
     patched = client.patch(
         f"/tickets/{created['id']}",
-        json={"status": "resolved", "priority": None},
+        json={"status": "resolved", "priority": "low"},
     )
     missing = client.patch("/tickets/999999", json={"status": "closed"})
     null_title = client.patch(f"/tickets/{created['id']}", json={"title": None})
+    bad_category = client.patch(
+        f"/tickets/{created['id']}",
+        json={"category": "access"},
+    )
 
     assert patched.status_code == 200
     body = patched.json()
     assert body["status"] == "resolved"
-    assert body["priority"] is None
-    assert body["category"] == "access"
+    assert body["priority"] == "low"
+    assert body["category"] == created["category"]
+    assert body["triage_overridden"] is True
+    assert body["triage_reason"].startswith("Manual override.")
     assert body["title"] == created["title"]
     assert body["updated_at"] >= created["updated_at"]
     assert missing.status_code == 404
     assert missing.json() == {"detail": "Ticket not found"}
     assert null_title.status_code == 422
+    assert bad_category.status_code == 422
+
+
+def test_retriage_updates_text_and_keeps_a_manual_override(client: TestClient) -> None:
+    created = client.post("/tickets", json=_payload()).json()
+    edited = client.patch(
+        f"/tickets/{created['id']}",
+        json={"description": "All invoices disappeared from the account."},
+    )
+    assert edited.status_code == 200
+    assert edited.json()["priority"] == created["priority"]
+
+    retriaged = client.post(f"/tickets/{created['id']}/retriage")
+    assert retriaged.status_code == 200
+    assert retriaged.json()["priority"] == "urgent"
+    assert retriaged.json()["category"] == "billing"
+    assert retriaged.json()["triage_overridden"] is False
+
+    locked = client.patch(
+        f"/tickets/{created['id']}",
+        json={"priority": "low", "category": "how-to"},
+    )
+    assert locked.json()["triage_overridden"] is True
+    kept = client.post(f"/tickets/{created['id']}/retriage")
+    assert kept.status_code == 200
+    assert kept.json()["priority"] == "low"
+    assert kept.json()["category"] == "how-to"
+    assert kept.json()["triage_reason"] == locked.json()["triage_reason"]
+    assert kept.json()["updated_at"] == locked.json()["updated_at"]
+    assert client.post("/tickets/999999/retriage").status_code == 404

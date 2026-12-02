@@ -7,8 +7,8 @@ A support-ticket triage web service. It will accept tickets, store them in Postg
 ## Roadmap
 
 1. Project skeleton, Docker, and CI — done
-2. **Tickets API and PostgreSQL** — in progress
-3. Rule-based auto-triage engine
+2. Tickets API and PostgreSQL — done
+3. **Rule-based auto-triage engine** — in progress
 4. JWT authentication with agent and admin roles
 5. TypeScript UI
 6. Deploy and v1.0.0
@@ -21,7 +21,7 @@ A support-ticket triage web service. It will accept tickets, store them in Postg
 - pytest, Ruff, and mypy
 - Docker and GitHub Actions
 
-Later milestones add the triage rules, JWT auth, and the TypeScript UI.
+Later milestones add JWT auth and the TypeScript UI.
 
 ## Run locally
 
@@ -39,7 +39,7 @@ uvicorn ticket_triage.main:app --reload
 
 Open <http://127.0.0.1:8000/health>. The response is `{"status":"ok"}`. That check does not touch the database.
 
-Load four fictional tickets (example.com addresses only). A second run leaves the table alone:
+Load five fictional tickets (example.com addresses only), one for each category. A second run leaves the table alone:
 
 ```bash
 python -m ticket_triage.seed
@@ -53,7 +53,7 @@ docker compose up --build
 
 The app container runs `alembic upgrade head` and then Uvicorn. The API listens on <http://127.0.0.1:8000>. PostgreSQL listens on port 5432. The database user, password, and database name are the placeholders in `.env.example` (`ticket` / `ticket` / `ticket_triage`).
 
-Seed the same fictional tickets from inside the app container:
+Seed the same five fictional tickets from inside the app container:
 
 ```bash
 docker compose exec app python -m ticket_triage.seed
@@ -61,14 +61,15 @@ docker compose exec app python -m ticket_triage.seed
 
 ## API
 
-`priority` and `category` are optional. Milestone 3's triage rules will fill them; until then they stay null unless a client sends them.
+Creating a ticket runs the triage rules. `priority` on that request is the priority the customer stated; a content rule can outrank it. The response `category`, `priority`, and `triage_reason` are the rule result. `POST /tickets/{id}/retriage` runs the rules again from the current title and description, and does not reuse a stated priority. `PATCH` can set `priority` or `category`; that is a manual override, and retriage leaves it in place.
 
 | Method | Path | What it does |
 | --- | --- | --- |
-| `POST` | `/tickets` | Create a ticket. Status defaults to `open`. Returns 201. |
+| `POST` | `/tickets` | Create a ticket and triage it. Status defaults to `open`. Returns 201. |
 | `GET` | `/tickets` | List tickets, newest first. Query: `status`, `limit` (1–100, default 20), `offset` (default 0). |
 | `GET` | `/tickets/{id}` | Fetch one ticket. Unknown id returns 404. |
-| `PATCH` | `/tickets/{id}` | Change any subset of the fields. Omitted fields stay. `null` clears `priority` or `category` only. |
+| `PATCH` | `/tickets/{id}` | Change any subset of the fields. Omitted fields stay. Setting `priority` or `category` locks them. |
+| `POST` | `/tickets/{id}/retriage` | Run the rules again. A manual priority or category stays as it was. |
 
 Statuses are `open`, `in_progress`, `resolved`, and `closed`. A bad body or query (unknown status, blank title, email that is not an address, `limit` outside 1–100) returns 422. An id that is not an integer returns 422. A missing ticket returns `{"detail":"Ticket not found"}`.
 
@@ -79,6 +80,16 @@ curl -s -X POST http://127.0.0.1:8000/tickets \
 
 curl -s 'http://127.0.0.1:8000/tickets?status=open&limit=20&offset=0'
 ```
+
+## Triage
+
+The priority rules are adapted from [support-qa-toolkit](https://github.com/dkupratis-debug/support-qa-toolkit), an earlier project by this repository's owner. That tool reads a pasted ticket and names the first severity rule that matches, with a one-line rationale. Content outranks the priority written on the ticket. The same patterns and the same order are used here. The levels `critical`, `high`, `medium`, and `low` are stored as `urgent`, `high`, `normal`, and `low`.
+
+Category is a separate first-match keyword check, added for this service: billing, then account, then how-to, then bug, otherwise other. `triage_reason` is one sentence for the category and one for the priority, including the rule name and the words that matched.
+
+A stated priority on create is one of `low`, `normal`, `high`, or `urgent`. The rule function also recognizes the toolkit's other labels, such as `critical`, `p0`, and `sev-1`. `POST /tickets/{id}/retriage` looks only at the title and description. If `PATCH` set `priority` or `category`, `triage_overridden` is true and retriage does not replace them.
+
+To add a rule, edit `src/ticket_triage/triage.py`. Category rules are `_CATEGORY_RULES`: put a more specific pattern earlier in that tuple. Priority checks live in `_priority`, in the order they should win, ahead of the default. Add a row to the table in `tests/test_triage.py` for the new case.
 
 ## Tests
 

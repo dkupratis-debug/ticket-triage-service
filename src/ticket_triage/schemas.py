@@ -6,6 +6,7 @@ from typing import Self
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, model_validator
 
 from ticket_triage.models import TicketStatus
+from ticket_triage.triage import TicketCategory, TicketPriority
 
 
 class TicketCreate(BaseModel):
@@ -17,14 +18,16 @@ class TicketCreate(BaseModel):
     description: str = Field(min_length=1, max_length=5000)
     customer_email: EmailStr = Field(max_length=320)
     status: TicketStatus = TicketStatus.open
-    priority: str | None = Field(default=None, min_length=1, max_length=32)
-    category: str | None = Field(default=None, min_length=1, max_length=64)
+    priority: TicketPriority | None = Field(
+        default=None,
+        description="Priority the customer stated. Content rules can outrank it.",
+    )
 
 
 class TicketUpdate(BaseModel):
     """Partial update. Omitted fields stay as they are.
 
-    Null clears priority and category, and is rejected for every other field.
+    Setting priority or category is a manual override. Null is rejected.
     """
 
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
@@ -33,12 +36,19 @@ class TicketUpdate(BaseModel):
     description: str | None = Field(default=None, min_length=1, max_length=5000)
     customer_email: EmailStr | None = Field(default=None, max_length=320)
     status: TicketStatus | None = None
-    priority: str | None = Field(default=None, min_length=1, max_length=32)
-    category: str | None = Field(default=None, min_length=1, max_length=64)
+    priority: TicketPriority | None = None
+    category: TicketCategory | None = None
 
     @model_validator(mode="after")
     def reject_null_required_fields(self) -> Self:
-        required = ("title", "description", "customer_email", "status")
+        required = (
+            "title",
+            "description",
+            "customer_email",
+            "status",
+            "priority",
+            "category",
+        )
         for name in required:
             if name in self.model_fields_set and getattr(self, name) is None:
                 raise ValueError(f"{name} cannot be null")
@@ -57,5 +67,7 @@ class TicketRead(BaseModel):
     status: TicketStatus
     priority: str | None
     category: str | None
+    triage_reason: str | None
+    triage_overridden: bool
     created_at: datetime
     updated_at: datetime

@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 from ticket_triage.db import get_session
 from ticket_triage.models import Ticket, TicketStatus
 from ticket_triage.schemas import TicketCreate, TicketRead, TicketUpdate
+from ticket_triage.triage import triage
 
 router = APIRouter(prefix="/tickets", tags=["tickets"])
 
@@ -29,6 +30,22 @@ def _save(session: Session, ticket: Ticket) -> Ticket:
     return ticket
 
 
+def _apply_triage(ticket: Ticket, stated_priority: str | None = None) -> None:
+    decision = triage(ticket.title, ticket.description, stated_priority)
+    ticket.priority = decision.priority.value
+    ticket.category = decision.category.value
+    ticket.triage_reason = decision.reason
+    ticket.triage_overridden = False
+
+
+def _manual_reason(ticket: Ticket) -> str:
+    return (
+        "Manual override. "
+        f"Priority is {ticket.priority} and category is {ticket.category}; "
+        "automatic triage will not replace them."
+    )
+
+
 @router.post("", response_model=TicketRead, status_code=201)
 def create_ticket(payload: TicketCreate, session: DbSession) -> Ticket:
     ticket = Ticket(
@@ -36,9 +53,9 @@ def create_ticket(payload: TicketCreate, session: DbSession) -> Ticket:
         description=payload.description,
         customer_email=str(payload.customer_email),
         status=payload.status,
-        priority=payload.priority,
-        category=payload.category,
     )
+    stated = payload.priority.value if payload.priority is not None else None
+    _apply_triage(ticket, stated)
     return _save(session, ticket)
 
 
@@ -65,6 +82,20 @@ def get_ticket(ticket_id: int, session: DbSession) -> Ticket:
 @router.patch("/{ticket_id}", response_model=TicketRead)
 def update_ticket(ticket_id: int, payload: TicketUpdate, session: DbSession) -> Ticket:
     ticket = _get_or_404(session, ticket_id)
-    for field, value in payload.model_dump(exclude_unset=True).items():
+    changes = payload.model_dump(exclude_unset=True)
+    for field, value in changes.items():
         setattr(ticket, field, value)
+    if "priority" in changes or "category" in changes:
+        ticket.triage_overridden = True
+        ticket.triage_reason = _manual_reason(ticket)
+    return _save(session, ticket)
+
+
+@router.post("/{ticket_id}/retriage", response_model=TicketRead)
+def retriage_ticket(ticket_id: int, session: DbSession) -> Ticket:
+    """Run the rules again. A manual priority or category is left in place."""
+    ticket = _get_or_404(session, ticket_id)
+    if ticket.triage_overridden:
+        return ticket
+    _apply_triage(ticket)
     return _save(session, ticket)
