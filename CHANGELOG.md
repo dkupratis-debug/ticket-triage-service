@@ -1,0 +1,21 @@
+# Changelog
+
+This file follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+Version numbers follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [1.0.0] - Unreleased
+
+This version is not tagged and the service is not deployed. `pyproject.toml` and the OpenAPI `version` field still say `0.1.0`. The notes below describe the service as it works today.
+
+### Added
+
+- FastAPI service with `GET /health`, which does not query the database.
+- Ticket storage in PostgreSQL through SQLAlchemy 2 and Alembic: create, fetch, update, and a newest-first list with status, category, and priority filters plus `limit` and `offset`.
+- Rule-based triage on create. The stored result is a category, a priority, and a `triage_reason` that names the matching rule. `POST /tickets/{id}/retriage` runs the rules again. A manual `PATCH` of priority or category is kept.
+- Priority patterns adapted from [support-qa-toolkit](https://github.com/dkupratis-debug/support-qa-toolkit). Category rules (billing, account, how-to, bug, other) are specific to this service.
+- Login with the OAuth2 password flow and a short-lived JWT signed by `SECRET_KEY`. Passwords are hashed with Argon2id. Agents handle tickets. Admins can also manage users and close a ticket.
+- React and TypeScript UI: sign in, ticket list, ticket detail with the triage reason, create, override, and retriage. The token lives in `sessionStorage`. A 401 returns to the login page. Admin-only controls stay hidden from agents.
+- CORS limited to the origins in `CORS_ORIGINS`. A wildcard origin is rejected.
+- Docker Compose for PostgreSQL, the API, and the UI. The API container applies migrations before it serves traffic.
+- GitHub Actions jobs for the Python checks, the web checks, and an API image smoke test against `/health`.
+- A seed command with five fictional tickets and two dev-only users (`admin@example.com` and `agent@example.com`).
