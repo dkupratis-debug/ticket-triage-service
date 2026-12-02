@@ -3,7 +3,7 @@
 from datetime import datetime
 from enum import StrEnum
 
-from sqlalchemy import DateTime, Enum, String, Text, func
+from sqlalchemy import Boolean, DateTime, Enum, String, Text, false, func
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
@@ -40,9 +40,14 @@ class Ticket(Base):
         server_default=TicketStatus.open.value,
         index=True,
     )
-    # Optional until the triage rules in milestone 3 fill them in.
     priority: Mapped[str | None] = mapped_column(String(32), default=None)
     category: Mapped[str | None] = mapped_column(String(64), default=None)
+    triage_reason: Mapped[str | None] = mapped_column(Text(), default=None)
+    triage_overridden: Mapped[bool] = mapped_column(
+        Boolean,
+        default=False,
+        server_default=false(),
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         server_default=func.now(),
