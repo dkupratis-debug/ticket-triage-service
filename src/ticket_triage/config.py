@@ -33,6 +33,18 @@ def get_secret_key() -> str:
     return key
 
 
+def get_cors_origins() -> list[str]:
+    """Return allowed browser origins. ``*`` is rejected.
+
+    An unset variable allows the Vite dev server. An empty value allows none.
+    """
+    raw = os.environ.get("CORS_ORIGINS", "http://localhost:5173")
+    origins = [part.strip() for part in raw.split(",") if part.strip()]
+    if any(origin == "*" for origin in origins):
+        raise RuntimeError("CORS_ORIGINS must list explicit origins, not *")
+    return origins
+
+
 def get_token_ttl_minutes() -> int:
     """Return how long an access token stays valid."""
     raw = os.environ.get("ACCESS_TOKEN_EXPIRE_MINUTES", "30")

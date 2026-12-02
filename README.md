@@ -9,8 +9,8 @@ A support-ticket triage web service. It will accept tickets, store them in Postg
 1. Project skeleton, Docker, and CI — done
 2. Tickets API and PostgreSQL — done
 3. Rule-based auto-triage engine — done
-4. **JWT authentication with agent and admin roles** — in progress
-5. TypeScript UI
+4. JWT authentication with agent and admin roles — done
+5. **TypeScript UI** — in progress
 6. Deploy and v1.0.0
 
 ## Tech stack
@@ -22,7 +22,7 @@ A support-ticket triage web service. It will accept tickets, store them in Postg
 - pytest, Ruff, and mypy
 - Docker and GitHub Actions
 
-The later milestone adds the TypeScript UI.
+Milestone 6 deploys the service.
 
 ## Run locally
 
@@ -113,6 +113,24 @@ Category is a separate first-match keyword check, added for this service: billin
 A stated priority on create is one of `low`, `normal`, `high`, or `urgent`. The rule function also recognizes the toolkit's other labels, such as `critical`, `p0`, and `sev-1`. `POST /tickets/{id}/retriage` looks only at the title and description. If `PATCH` set `priority` or `category`, `triage_overridden` is true and retriage does not replace them.
 
 To add a rule, edit `src/ticket_triage/triage.py`. Category rules are `_CATEGORY_RULES`: put a more specific pattern earlier in that tuple. Priority checks live in `_priority`, in the order they should win, ahead of the default. Add a row to the table in `tests/test_triage.py` for the new case.
+
+## Web UI
+
+The browser app lives in `web/`. It signs in through `POST /auth/token`, keeps the token in `sessionStorage`, and returns to the login page when the API responds 401. Agents see tickets. Admins also see the user list and a Close ticket button.
+
+Run it against an API on port 8000:
+
+```bash
+cd web
+npm install
+npm run dev
+```
+
+Vite serves <http://localhost:5173>. The API must allow that origin. `CORS_ORIGINS` in `.env.example` lists the local UI origins. The API rejects `*` so a production config cannot silently allow every site. Restart the API after changing the variable.
+
+`docker compose up --build` also builds the UI and serves it at <http://localhost:8080>. The page calls the API at <http://localhost:8000>. Sign in with the dev users above (`agent@example.com` / `dev-agent-password`, or the admin account).
+
+From `web/`, `npm run lint` runs ESLint, `npm run typecheck` runs `tsc`, and `npm test` runs Vitest.
 
 ## Tests
 
