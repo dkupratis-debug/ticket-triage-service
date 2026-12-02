@@ -82,7 +82,7 @@ curl -s 'http://127.0.0.1:8000/tickets?status=open&limit=20&offset=0'
 
 ## Tests
 
-CI runs Ruff, mypy, and pytest. The pytest job starts PostgreSQL 16 and points `DATABASE_URL` at it. Ticket tests apply the Alembic migrations and talk to that database. The health test does not.
+CI runs Ruff, mypy, and pytest. The pytest job starts PostgreSQL 16. Ticket tests create a separate database named `ticket_triage_test` on that server, migrate it, and clear it between tests. They leave the application database alone. The health test does not use PostgreSQL.
 
 ```bash
 export DATABASE_URL=postgresql://ticket:ticket@localhost:5432/ticket_triage

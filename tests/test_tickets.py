@@ -1,10 +1,17 @@
-"""API tests for tickets. They run against the PostgreSQL in DATABASE_URL."""
+"""API tests for tickets.
 
+Requests go through the test database ``ticket_triage_test``, not the
+database named in ``DATABASE_URL``.
+"""
+
+import os
 from collections.abc import Iterator
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy.engine import Engine, make_url
 
+from ticket_triage.config import normalize_database_url
 from ticket_triage.main import app
 
 pytestmark = pytest.mark.uses_database
@@ -24,6 +31,14 @@ def _payload(**overrides: object) -> dict[str, object]:
     }
     body.update(overrides)
     return body
+
+
+def test_ticket_tests_use_a_separate_database(engine: Engine) -> None:
+    configured = os.environ.get("DATABASE_URL")
+    assert configured is not None
+    application_database = make_url(normalize_database_url(configured)).database
+    assert engine.url.database == "ticket_triage_test"
+    assert application_database != "ticket_triage_test"
 
 
 def test_create_ticket_defaults_status_and_triage_fields(client: TestClient) -> None:
