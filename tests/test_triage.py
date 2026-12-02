@@ -61,6 +61,7 @@ _CATEGORY_CASES = [
     ("Invoice", "April's invoice charges tax for the wrong state.", "billing"),
     ("Cannot sign in", "The sign-in page enters a login loop.", "account"),
     ("Upload", "The upload never finishes. The page shows error 500.", "bug"),
+    ("App crash", "The editor closes on startup.", "bug"),
     ("Tracking", "How do I find the tracking number?", "how-to"),
     ("Footer", "The wording in the footer uses the wrong colour.", "other"),
 ]
@@ -99,6 +100,13 @@ def test_category_rules(title: str, description: str, category: str) -> None:
     decision = triage(title, description)
     assert decision.category.value == category
     assert decision.category.value in decision.reason
+
+
+def test_singular_crash_is_a_bug_and_high_priority() -> None:
+    decision = triage("App crash", "The editor closes on startup.")
+    assert decision.category.value == "bug"
+    assert decision.priority.value == "high"
+    assert decision.priority_rule == "http_500_or_crash"
 
 
 def test_seed_samples_cover_every_category() -> None:

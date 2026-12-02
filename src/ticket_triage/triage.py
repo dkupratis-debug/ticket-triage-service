@@ -83,7 +83,8 @@ _CATEGORY_RULES: tuple[_CategoryRule, ...] = (
         "bug",
         TicketCategory.bug,
         re.compile(
-            r"\b(?:bugs?|crashes?|traceback|errors?|exceptions?|cannot|can't|fails?|failed)\b",
+            r"\b(?:bugs?|crash(?:es|ed|ing)?|traceback|errors?"
+            r"|exceptions?|cannot|can't|fails?|failed)\b",
             re.IGNORECASE,
         ),
     ),
