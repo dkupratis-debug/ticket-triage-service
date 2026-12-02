@@ -18,7 +18,8 @@ from sqlalchemy.orm import Session, sessionmaker
 from ticket_triage.config import normalize_database_url
 from ticket_triage.db import get_session
 from ticket_triage.main import app
-from ticket_triage.models import Ticket
+from ticket_triage.models import Ticket, User
+from ticket_triage.seed import dev_users
 
 TEST_DATABASE = "ticket_triage_test"
 
@@ -55,6 +56,8 @@ def _ensure_test_database() -> None:
 @pytest.fixture(scope="session")
 def engine() -> Iterator[Engine]:
     """Migrate ``ticket_triage_test`` and yield an engine bound to it."""
+    os.environ.setdefault("SECRET_KEY", "test-only-secret-not-for-production")
+    os.environ.setdefault("ACCESS_TOKEN_EXPIRE_MINUTES", "30")
     _ensure_test_database()
     test_url = _database_url(TEST_DATABASE)
     previous = os.environ.get("DATABASE_URL")
@@ -89,6 +92,8 @@ def _isolate_ticket_tests(request: pytest.FixtureRequest) -> Iterator[None]:
 
     with Session(test_engine) as session:
         session.execute(delete(Ticket))
+        session.execute(delete(User))
+        session.add_all(dev_users())
         session.commit()
 
     factory = sessionmaker(bind=test_engine)

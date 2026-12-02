@@ -31,6 +31,8 @@ jobs:
           --health-retries 10
     env:
       DATABASE_URL: postgresql://ticket:ticket@localhost:5432/ticket_triage
+      SECRET_KEY: ci-only-not-a-secret-do-not-reuse
+      ACCESS_TOKEN_EXPIRE_MINUTES: "30"
     steps:
       - name: Check out repository
         uses: actions/checkout@v4

@@ -1,7 +1,7 @@
 """HTTP application for the ticket triage service.
 
-Tickets are stored in PostgreSQL. Later milestones add triage rules,
-authentication, and the UI on this same app.
+Tickets are stored in PostgreSQL and classified by local rules.
+Signed-in agents and admins use the ticket routes. Later milestones add the UI.
 """
 
 from typing import Literal
@@ -9,7 +9,9 @@ from typing import Literal
 from fastapi import FastAPI
 from pydantic import BaseModel
 
+from ticket_triage.auth import router as auth_router
 from ticket_triage.routes import router
+from ticket_triage.users import router as users_router
 
 
 class HealthResponse(BaseModel):
@@ -19,7 +21,9 @@ class HealthResponse(BaseModel):
 
 
 app = FastAPI(title="Ticket Triage Service", version="0.1.0")
+app.include_router(auth_router)
 app.include_router(router)
+app.include_router(users_router)
 
 
 @app.get("/health", response_model=HealthResponse)

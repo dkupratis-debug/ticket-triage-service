@@ -1,9 +1,9 @@
-"""Persisted support tickets."""
+"""Persisted tickets and users."""
 
 from datetime import datetime
 from enum import StrEnum
 
-from sqlalchemy import Boolean, DateTime, Enum, String, Text, false, func
+from sqlalchemy import Boolean, DateTime, Enum, String, Text, false, func, true
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
@@ -56,4 +56,30 @@ class Ticket(Base):
         DateTime(timezone=True),
         server_default=func.now(),
         onupdate=func.now(),
+    )
+
+
+class UserRole(StrEnum):
+    """Who can do what. Names match the values stored in PostgreSQL."""
+
+    agent = "agent"
+    admin = "admin"
+
+
+_user_role = Enum(
+    UserRole,
+    name="user_role",
+    values_callable=lambda choices: [choice.value for choice in choices],
+)
+
+
+class User(Base):
+    __tablename__ = "users"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    email: Mapped[str] = mapped_column(String(320), unique=True)
+    hashed_password: Mapped[str] = mapped_column(String(255))
+    role: Mapped[UserRole] = mapped_column(_user_role)
+    is_active: Mapped[bool] = mapped_column(
+        Boolean, default=True, server_default=true()
     )

@@ -8,8 +8,8 @@ A support-ticket triage web service. It will accept tickets, store them in Postg
 
 1. Project skeleton, Docker, and CI — done
 2. Tickets API and PostgreSQL — done
-3. **Rule-based auto-triage engine** — in progress
-4. JWT authentication with agent and admin roles
+3. Rule-based auto-triage engine — done
+4. **JWT authentication with agent and admin roles** — in progress
 5. TypeScript UI
 6. Deploy and v1.0.0
 
@@ -18,10 +18,11 @@ A support-ticket triage web service. It will accept tickets, store them in Postg
 - Python 3.12, FastAPI, and Uvicorn
 - SQLAlchemy 2 and Alembic
 - PostgreSQL 16
+- PyJWT and pwdlib (Argon2id) for login
 - pytest, Ruff, and mypy
 - Docker and GitHub Actions
 
-Later milestones add JWT auth and the TypeScript UI.
+The later milestone adds the TypeScript UI.
 
 ## Run locally
 
@@ -33,13 +34,15 @@ source .venv/bin/activate
 pip install -e ".[dev]"
 docker compose up db -d
 export DATABASE_URL=postgresql://ticket:ticket@localhost:5432/ticket_triage
+export SECRET_KEY=dev-only-change-me-not-a-real-secret
+export ACCESS_TOKEN_EXPIRE_MINUTES=30
 alembic upgrade head
 uvicorn ticket_triage.main:app --reload
 ```
 
 Open <http://127.0.0.1:8000/health>. The response is `{"status":"ok"}`. That check does not touch the database.
 
-Load five fictional tickets (example.com addresses only), one for each category. A second run leaves the table alone:
+Load five fictional tickets (example.com addresses only), one for each category, plus two dev-only users. A second run leaves existing rows alone:
 
 ```bash
 python -m ticket_triage.seed
@@ -53,10 +56,30 @@ docker compose up --build
 
 The app container runs `alembic upgrade head` and then Uvicorn. The API listens on <http://127.0.0.1:8000>. PostgreSQL listens on port 5432. The database user, password, and database name are the placeholders in `.env.example` (`ticket` / `ticket` / `ticket_triage`).
 
-Seed the same five fictional tickets from inside the app container:
+Seed the same fictional tickets and dev users from inside the app container:
 
 ```bash
 docker compose exec app python -m ticket_triage.seed
+```
+
+## Auth
+
+Ticket routes and user routes require a bearer token. `GET /health` does not. `POST /auth/token` is the OAuth2 password flow: send form fields `username` (the email) and `password`. The response is a JWT that expires after `ACCESS_TOKEN_EXPIRE_MINUTES` (30 by default). `GET /auth/me` returns the signed-in user and never returns a password.
+
+Agents can create, list, view, update, and retriage tickets. Only an admin can `POST /users`, `GET /users`, or set a ticket's status to `closed`. A missing or bad token is 401. A signed-in user with the wrong role is 403.
+
+Passwords are hashed with Argon2id. `SECRET_KEY` signs the tokens. The value in `.env.example` and Compose is a local placeholder, not a secret to reuse anywhere else. Set a long random value before the API is reachable by anyone but you.
+
+The seed command creates two fictional users for local development only:
+
+| Email | Password | Role |
+| --- | --- | --- |
+| `admin@example.com` | `dev-admin-password` | admin |
+| `agent@example.com` | `dev-agent-password` | agent |
+
+```bash
+curl -s -X POST http://127.0.0.1:8000/auth/token \
+  -d 'username=agent@example.com&password=dev-agent-password'
 ```
 
 ## API

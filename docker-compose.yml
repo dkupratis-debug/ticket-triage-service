@@ -6,6 +6,8 @@ services:
       - "8000:8000"
     environment:
       DATABASE_URL: ${DATABASE_URL:-postgresql://ticket:ticket@db:5432/ticket_triage}
+      SECRET_KEY: ${SECRET_KEY:-dev-only-change-me-not-a-real-secret}
+      ACCESS_TOKEN_EXPIRE_MINUTES: ${ACCESS_TOKEN_EXPIRE_MINUTES:-30}
     command: ["/app/docker-entrypoint.sh"]
     depends_on:
       db:
