@@ -19,7 +19,12 @@ from ticket_triage.config import normalize_database_url
 from ticket_triage.db import get_session
 from ticket_triage.main import app
 from ticket_triage.models import Ticket, User
+from ticket_triage.rate_limit import login_limiter
 from ticket_triage.seed import dev_users
+
+# The suite uses the published placeholder key. Production refuses that key.
+os.environ.setdefault("APP_ENV", "test")
+os.environ.setdefault("SECRET_KEY", "test-only-secret-not-for-production")
 
 TEST_DATABASE = "ticket_triage_test"
 
@@ -77,6 +82,14 @@ def engine() -> Iterator[Engine]:
         yield test_engine
     finally:
         test_engine.dispose()
+
+
+@pytest.fixture(autouse=True)
+def _reset_login_limiter() -> Iterator[None]:
+    """Each test starts with an empty login window."""
+    login_limiter.reset()
+    yield
+    login_limiter.reset()
 
 
 @pytest.fixture(autouse=True)

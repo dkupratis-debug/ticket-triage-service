@@ -16,3 +16,5 @@ services:
         sync: false
       - key: SEED_ON_START
         sync: false
+      - key: DEMO_MODE
+        value: "true"
