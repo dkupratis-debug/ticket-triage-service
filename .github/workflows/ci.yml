@@ -102,7 +102,10 @@ jobs:
       - name: Smoke test /health
         run: |
           set -eu
-          docker run --detach --publish 8000:8000 --name ticket-triage-ci ticket-triage:ci
+          # The image command migrates, then serves. This check only needs /health.
+          docker run --detach --publish 8000:8000 --name ticket-triage-ci \
+            ticket-triage:ci \
+            uvicorn ticket_triage.main:app --host 0.0.0.0 --port 8000
           for _ in $(seq 1 30); do
             if curl --fail --silent http://127.0.0.1:8000/health; then
               echo

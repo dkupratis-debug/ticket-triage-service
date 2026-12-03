@@ -19,3 +19,4 @@ This version is not tagged and the service is not deployed. `pyproject.toml` and
 - Docker Compose for PostgreSQL, the API, and the UI. The API container applies migrations before it serves traffic.
 - GitHub Actions jobs for the Python checks, the web checks, and an API image smoke test against `/health`.
 - A seed command with five fictional tickets and two dev-only users (`admin@example.com` and `agent@example.com`).
+- Deploy configuration for a public demo: the API listens on `PORT`, accepts a Neon `postgresql://...?sslmode=require` URL, and seeds the fictional demo data only when `SEED_ON_START` is on. `docs/DEPLOY.md` and `render.yaml` name the Render, Neon, and GitHub Pages settings. The demo is not deployed.
