@@ -1,32 +1,85 @@
 # ticket-triage-service
 
 [![CI](https://github.com/dkupratis-debug/ticket-triage-service/actions/workflows/ci.yml/badge.svg)](https://github.com/dkupratis-debug/ticket-triage-service/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/github/license/dkupratis-debug/ticket-triage-service)](LICENSE)
 
-A support-ticket triage web service. It will accept tickets, store them in PostgreSQL, and assign a priority and queue with rules an on-call engineer can read. Agents and admins will sign in with JWT, and a small TypeScript UI will sit on the API. Docker and CI are in place first so every later milestone is checked the same way.
+A small support desk can record a ticket, see a first guess at its category and priority, and correct that guess. The guess comes from keyword rules in this repository, and each decision includes a sentence that names the rule and the words that matched. Agents and admins sign in with a short-lived JWT. A React app in `web/` is the interface on top of the API.
 
-## Roadmap
+The Python package and the OpenAPI document still report version `0.1.0`. [CHANGELOG.md](CHANGELOG.md) describes the `1.0.0` release, which is not tagged yet.
 
-1. Project skeleton, Docker, and CI — done
-2. Tickets API and PostgreSQL — done
-3. Rule-based auto-triage engine — done
-4. JWT authentication with agent and admin roles — done
-5. **TypeScript UI** — in progress
-6. Deploy and v1.0.0
+## Features
+
+- Create, list, fetch, and update tickets in PostgreSQL. Status is `open`, `in_progress`, `resolved`, or `closed`.
+- List filters for status, category, and priority, with `limit` and `offset` paging (default 20, maximum 100).
+- On create, local rules set `category`, `priority`, and `triage_reason`. A stated priority is a hint; a content rule can outrank it.
+- `POST /tickets/{id}/retriage` runs the rules again from the current title and description.
+- `PATCH` can set `priority` or `category`. That manual override stays in place when triage runs again.
+- `POST /auth/token` is the OAuth2 password flow and returns a JWT. `GET /auth/me` returns the signed-in user.
+- Agents create, list, view, update, and retriage tickets. Admins can also list and create users, and set a ticket to `closed`.
+- The browser stores the token in `sessionStorage`, sends it as a bearer token, and returns to the login page on a 401.
+- The ticket list pages through the API. The detail page shows the triage reason and offers an override and a retriage button. Agents do not see the user list or the Close ticket button.
+- `GET /health` reports that the process is up. It does not touch the database.
+- CORS allows only the origins in `CORS_ORIGINS`. The value `*` is rejected.
+
+## Screenshots
+
+These are the Compose UI at <http://localhost:8080>, signed in as the dev agent, with the fictional seed tickets.
+
+![Sign-in page](docs/screenshots/login.png)
+
+![Ticket list with status, category, and priority](docs/screenshots/ticket-list.png)
+
+![Ticket detail, including the triage reason](docs/screenshots/ticket-detail.png)
+
+## Architecture
+
+The browser loads the static React app from the `web` container and sends API calls to the `app` container. Nginx serves the static files. `VITE_API_URL` is baked into the UI image at build time (`http://localhost:8000` in Compose).
+
+```mermaid
+flowchart LR
+  browser[Browser]
+  web["web container<br/>Nginx serves the React app<br/>host port 8080"]
+  api["app container<br/>FastAPI and Uvicorn<br/>host port 8000"]
+  db[("PostgreSQL 16<br/>host port 5432")]
+
+  browser -->|"HTML, CSS, and JS"| web
+  browser -->|"JSON with a bearer token"| api
+  api -->|"SQLAlchemy"| db
+```
+
+On startup the app container runs `alembic upgrade head`, then Uvicorn. Triage is a pure function in `src/ticket_triage/triage.py`. It does not call another service.
 
 ## Tech stack
 
-- Python 3.12, FastAPI, and Uvicorn
-- SQLAlchemy 2 and Alembic
-- PostgreSQL 16
-- PyJWT and pwdlib (Argon2id) for login
+- Python 3.12, FastAPI, Pydantic, and Uvicorn
+- SQLAlchemy 2, Alembic, psycopg, and PostgreSQL 16
+- pwdlib with Argon2id for passwords, and PyJWT for tokens
+- React 19, TypeScript, Vite, and React Router
+- Vitest and Testing Library; ESLint and `tsc`
 - pytest, Ruff, and mypy
-- Docker and GitHub Actions
+- Docker Compose, an Nginx image for the UI, and GitHub Actions
 
-Milestone 6 deploys the service.
+## Quick start
 
-## Run locally
+Docker Compose is the shortest path. It builds the API and the UI, starts PostgreSQL, and applies migrations.
 
-Requires Python 3.12 and PostgreSQL. The commands below use the placeholder credentials in `.env.example`.
+```bash
+docker compose up --build
+```
+
+- API: <http://127.0.0.1:8000> (`GET /health` returns `{"status":"ok"}`)
+- UI: <http://127.0.0.1:8080>
+- PostgreSQL: port 5432, user `ticket`, password `ticket`, database `ticket_triage`
+
+Those database values, and `SECRET_KEY=dev-only-change-me-not-a-real-secret`, come from the placeholders in `.env.example`. Replace `SECRET_KEY` with a long random value before the API is reachable by anyone but you.
+
+Load five fictional tickets and two dev users. A second run leaves existing rows alone. Ticket addresses are `@example.com`.
+
+```bash
+docker compose exec app python -m ticket_triage.seed
+```
+
+To work on the API without Compose, use Python 3.12, start only the database, and run Uvicorn yourself:
 
 ```bash
 python -m venv .venv
@@ -36,41 +89,25 @@ docker compose up db -d
 export DATABASE_URL=postgresql://ticket:ticket@localhost:5432/ticket_triage
 export SECRET_KEY=dev-only-change-me-not-a-real-secret
 export ACCESS_TOKEN_EXPIRE_MINUTES=30
+export CORS_ORIGINS=http://localhost:5173,http://127.0.0.1:5173
 alembic upgrade head
+python -m ticket_triage.seed
 uvicorn ticket_triage.main:app --reload
 ```
 
-Open <http://127.0.0.1:8000/health>. The response is `{"status":"ok"}`. That check does not touch the database.
-
-Load five fictional tickets (example.com addresses only), one for each category, plus two dev-only users. A second run leaves existing rows alone:
+The UI dev server, pointed at that API:
 
 ```bash
-python -m ticket_triage.seed
+cd web
+npm install
+npm run dev
 ```
 
-## Run with Docker
+Vite serves <http://localhost:5173>. Restart the API after changing `CORS_ORIGINS`.
 
-```bash
-docker compose up --build
-```
+## Dev-only users
 
-The app container runs `alembic upgrade head` and then Uvicorn. The API listens on <http://127.0.0.1:8000>. PostgreSQL listens on port 5432. The database user, password, and database name are the placeholders in `.env.example` (`ticket` / `ticket` / `ticket_triage`).
-
-Seed the same fictional tickets and dev users from inside the app container:
-
-```bash
-docker compose exec app python -m ticket_triage.seed
-```
-
-## Auth
-
-Ticket routes and user routes require a bearer token. `GET /health` does not. `POST /auth/token` is the OAuth2 password flow: send form fields `username` (the email) and `password`. The response is a JWT that expires after `ACCESS_TOKEN_EXPIRE_MINUTES` (30 by default). `GET /auth/me` returns the signed-in user and never returns a password.
-
-Agents can create, list, view, update, and retriage tickets. Only an admin can `POST /users`, `GET /users`, or set a ticket's status to `closed`. A missing or bad token is 401. A signed-in user with the wrong role is 403.
-
-Passwords are hashed with Argon2id. `SECRET_KEY` signs the tokens. The value in `.env.example` and Compose is a local placeholder, not a secret to reuse anywhere else. Set a long random value before the API is reachable by anyone but you.
-
-The seed command creates two fictional users for local development only:
+The seed command creates these accounts for local development. The passwords are placeholders published in this README. They are not production credentials.
 
 | Email | Password | Role |
 | --- | --- | --- |
@@ -82,66 +119,102 @@ curl -s -X POST http://127.0.0.1:8000/auth/token \
   -d 'username=agent@example.com&password=dev-agent-password'
 ```
 
-## API
-
-Creating a ticket runs the triage rules. `priority` on that request is the priority the customer stated; a content rule can outrank it. The response `category`, `priority`, and `triage_reason` are the rule result. `POST /tickets/{id}/retriage` runs the rules again from the current title and description, and does not reuse a stated priority. `PATCH` can set `priority` or `category`; that is a manual override, and retriage leaves it in place.
-
-| Method | Path | What it does |
-| --- | --- | --- |
-| `POST` | `/tickets` | Create a ticket and triage it. Status defaults to `open`. Returns 201. |
-| `GET` | `/tickets` | List tickets, newest first. Query: `status`, `category`, `priority`, `limit` (1–100, default 20), `offset` (default 0). |
-| `GET` | `/tickets/{id}` | Fetch one ticket. Unknown id returns 404. |
-| `PATCH` | `/tickets/{id}` | Change any subset of the fields. Omitted fields stay. Setting `priority` or `category` locks them. |
-| `POST` | `/tickets/{id}/retriage` | Run the rules again. A manual priority or category stays as it was. |
-
-Statuses are `open`, `in_progress`, `resolved`, and `closed`. A bad body or query (unknown status, blank title, email that is not an address, `limit` outside 1–100) returns 422. An id that is not an integer returns 422. A missing ticket returns `{"detail":"Ticket not found"}`.
-
-```bash
-curl -s -X POST http://127.0.0.1:8000/tickets \
-  -H 'content-type: application/json' \
-  -d '{"title":"Printer jam on floor 3","description":"The shared printer stops halfway through a job.","customer_email":"alex.morgan@example.com"}'
-
-curl -s 'http://127.0.0.1:8000/tickets?status=open&limit=20&offset=0'
-```
-
-## Triage
-
-The priority rules are adapted from [support-qa-toolkit](https://github.com/dkupratis-debug/support-qa-toolkit), an earlier project by this repository's owner. That tool reads a pasted ticket and names the first severity rule that matches, with a one-line rationale. Content outranks the priority written on the ticket. The same patterns and the same order are used here. The levels `critical`, `high`, `medium`, and `low` are stored as `urgent`, `high`, `normal`, and `low`.
-
-Category is a separate first-match keyword check, added for this service: billing, then account, then how-to, then bug, otherwise other. `triage_reason` is one sentence for the category and one for the priority, including the rule name and the words that matched.
-
-A stated priority on create is one of `low`, `normal`, `high`, or `urgent`. The rule function also recognizes the toolkit's other labels, such as `critical`, `p0`, and `sev-1`. `POST /tickets/{id}/retriage` looks only at the title and description. If `PATCH` set `priority` or `category`, `triage_overridden` is true and retriage does not replace them.
-
-To add a rule, edit `src/ticket_triage/triage.py`. Category rules are `_CATEGORY_RULES`: put a more specific pattern earlier in that tuple. Priority checks live in `_priority`, in the order they should win, ahead of the default. Add a row to the table in `tests/test_triage.py` for the new case.
-
-## Web UI
-
-The browser app lives in `web/`. It signs in through `POST /auth/token`, keeps the token in `sessionStorage`, and returns to the login page when the API responds 401. Agents see tickets. Admins also see the user list and a Close ticket button.
-
-Run it against an API on port 8000:
-
-```bash
-cd web
-npm install
-npm run dev
-```
-
-The list loads 20 tickets at a time and sends the status, category, and priority filters to the API, so older tickets stay reachable with Next.
-
-Vite serves <http://localhost:5173>. The API must allow that origin. `CORS_ORIGINS` in `.env.example` lists the local UI origins. The API rejects `*` so a production config cannot silently allow every site. Restart the API after changing the variable.
-
-`docker compose up --build` also builds the UI and serves it at <http://localhost:8080>. The page calls the API at <http://localhost:8000>. Sign in with the dev users above (`agent@example.com` / `dev-agent-password`, or the admin account).
-
-From `web/`, `npm run lint` runs ESLint, `npm run typecheck` runs `tsc`, and `npm test` runs Vitest.
+Passwords are hashed with Argon2id. The JWT expires after `ACCESS_TOKEN_EXPIRE_MINUTES` (30 by default). A missing or bad token is 401. A signed-in user with the wrong role is 403.
 
 ## Tests
 
-CI runs Ruff, mypy, and pytest. The pytest job starts PostgreSQL 16. Ticket tests create a separate database named `ticket_triage_test` on that server, migrate it, and clear it between tests. They leave the application database alone. The health test does not use PostgreSQL.
+CI has three jobs: Lint and test (Ruff, mypy, pytest), Web (ESLint, `tsc`, Vitest, production build), and Docker image (build the API image and curl `/health`).
+
+Pytest uses the `DATABASE_URL` above. Ticket tests create a separate database named `ticket_triage_test` on that server, migrate it, and clear it between tests. The health test does not use PostgreSQL.
 
 ```bash
 export DATABASE_URL=postgresql://ticket:ticket@localhost:5432/ticket_triage
+export SECRET_KEY=dev-only-change-me-not-a-real-secret
 ruff check .
 ruff format --check .
 mypy src
 pytest
 ```
+
+From `web/`:
+
+```bash
+npm run lint
+npm run typecheck
+npm test
+```
+
+## API
+
+Ticket routes and user routes require a bearer token. `GET /health` does not.
+
+Creating a ticket runs the triage rules. `priority` on that request is the priority the customer stated. The response `category`, `priority`, and `triage_reason` are the rule result. `POST /tickets/{id}/retriage` does not reuse a stated priority. Setting `priority` or `category` with `PATCH` sets `triage_overridden`, and retriage leaves those fields in place.
+
+| Method | Path | Who | What it does |
+| --- | --- | --- | --- |
+| `GET` | `/health` | anyone | Process is up. Does not query the database. |
+| `POST` | `/auth/token` | anyone | Form fields `username` (email) and `password`. Returns a JWT. |
+| `GET` | `/auth/me` | signed in | The current user. The password is never included. |
+| `POST` | `/tickets` | agent or admin | Create and triage a ticket. Status defaults to `open`. Returns 201. |
+| `GET` | `/tickets` | agent or admin | Newest first. Query: `status`, `category`, `priority`, `limit` (1–100, default 20), `offset`. |
+| `GET` | `/tickets/{id}` | agent or admin | One ticket. Unknown id returns 404. |
+| `PATCH` | `/tickets/{id}` | agent or admin | Update any subset of the fields. Omitted fields stay. `status=closed` is admin only. |
+| `POST` | `/tickets/{id}/retriage` | agent or admin | Run the rules again. A manual priority or category stays. |
+| `GET` | `/users` | admin | List users. |
+| `POST` | `/users` | admin | Create a user. A duplicate email returns 409. |
+
+A bad body or query (unknown status, blank title, an email that is not an address, `limit` outside 1–100, a non-integer id) returns 422. A missing ticket returns `{"detail":"Ticket not found"}`.
+
+```bash
+curl -s -X POST http://127.0.0.1:8000/tickets \
+  -H "Authorization: Bearer $TOKEN" \
+  -H 'content-type: application/json' \
+  -d '{"title":"Printer jam on floor 3","description":"The shared printer stops halfway through a job.","customer_email":"alex.morgan@example.com"}'
+```
+
+## Triage
+
+Priority rules are adapted from [support-qa-toolkit](https://github.com/dkupratis-debug/support-qa-toolkit), an earlier project by this repository's owner. That tool reads a pasted ticket and names the first severity rule that matches, with a one-line rationale. Content outranks the priority written on the ticket. The same patterns and the same order are used here. The levels `critical`, `high`, `medium`, and `low` are stored as `urgent`, `high`, `normal`, and `low`.
+
+Category is a separate first-match keyword check added for this service: billing, then account, then how-to, then bug, otherwise other. `triage_reason` is one sentence for the category and one for the priority, including the rule name and the words that matched.
+
+A stated priority on create is one of `low`, `normal`, `high`, or `urgent`. The rule function also recognizes the toolkit's other labels, such as `critical`, `p0`, and `sev-1`.
+
+To add a rule, edit `src/ticket_triage/triage.py`. Category rules are `_CATEGORY_RULES`: put a more specific pattern earlier in that tuple. Priority checks live in `_priority`, in the order they should win, ahead of the default. Add a row to the table in `tests/test_triage.py` for the new case.
+
+## Project structure
+
+```
+src/ticket_triage/
+  main.py        FastAPI app, CORS, GET /health
+  routes.py      Ticket routes
+  auth.py        Login and the current user
+  users.py       Admin user routes
+  models.py      Ticket and User tables
+  schemas.py     Request and response models
+  security.py    Password hashing and JWT
+  triage.py      Category and priority rules
+  db.py          SQLAlchemy session
+  config.py      Settings from the environment
+  seed.py        Fictional tickets and the two dev users
+alembic/         Schema migrations
+tests/           pytest
+web/             React and TypeScript UI
+docker/          API container entrypoint
+docker-compose.yml
+.github/workflows/ci.yml
+```
+
+## Live demo
+
+A public URL will go here after the deploy step. Until then, run the stack with the Quick start above. Nothing in this repository is deployed, and `1.0.0` is not tagged.
+
+## Roadmap
+
+1. Project skeleton, Docker, and CI — done
+2. Tickets API and PostgreSQL — done
+3. Rule-based auto-triage — done
+4. JWT authentication with agent and admin roles — done
+5. TypeScript UI — done
+6. Portfolio README, diagram, and screenshots — in progress
+7. Deploy, then tag v1.0.0
