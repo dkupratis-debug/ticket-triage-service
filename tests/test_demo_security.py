@@ -13,7 +13,12 @@ from ticket_triage.config import validate_secret_key
 from ticket_triage.demo import DEMO_TICKET_LIMIT, reset_demo_data
 from ticket_triage.main import app
 from ticket_triage.models import Ticket, TicketStatus, User, UserRole
-from ticket_triage.rate_limit import LOGIN_LIMIT, client_address, login_limiter
+from ticket_triage.rate_limit import (
+    LOGIN_LIMIT,
+    LoginLimiter,
+    client_address,
+    login_limiter,
+)
 from ticket_triage.security import hash_password
 from ticket_triage.seed import DEV_ADMIN_EMAIL, DEV_ADMIN_PASSWORD
 
@@ -135,7 +140,10 @@ def test_reset_does_nothing_when_demo_mode_is_off(
         assert remaining == "Keep me"
 
 
-def test_login_rate_limit_returns_429(client: TestClient) -> None:
+def test_login_rate_limit_returns_429(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("TRUST_PROXY", "true")
     headers = {"X-Forwarded-For": "203.0.113.10, 10.0.0.8"}
     last = None
     for _ in range(LOGIN_LIMIT):
@@ -180,7 +188,47 @@ def _request(headers: list[tuple[bytes, bytes]]) -> Request:
     return Request(scope)
 
 
-def test_client_address_prefers_cloudflare_then_first_forwarded_hop() -> None:
+def test_expired_login_buckets_are_removed() -> None:
+    limiter = LoginLimiter(limit=2, window_seconds=60)
+    assert limiter.check("old", now=0) is None
+    assert limiter.check("fresh", now=61) is None
+    assert "old" not in limiter._hits
+    assert list(limiter._hits) == ["fresh"]
+
+
+def test_forwarded_headers_do_not_reset_the_limit_without_trust_proxy(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("TRUST_PROXY", raising=False)
+    for _ in range(LOGIN_LIMIT):
+        response = client.post(
+            "/auth/token",
+            data={"username": "nobody@example.com", "password": "nope-password"},
+        )
+        assert response.status_code == 401
+    blocked = client.post(
+        "/auth/token",
+        data={"username": "nobody@example.com", "password": "nope-password"},
+        headers={
+            "X-Forwarded-For": "203.0.113.99",
+            "CF-Connecting-IP": "203.0.113.100",
+        },
+    )
+    assert blocked.status_code == 429
+
+
+def test_client_address_uses_the_socket_peer_unless_the_proxy_is_trusted(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("TRUST_PROXY", raising=False)
+    forwarded = _request([(b"x-forwarded-for", b"203.0.113.10, 10.0.0.8")])
+    assert client_address(forwarded) == "10.0.0.1"
+
+
+def test_client_address_prefers_cloudflare_then_first_forwarded_hop(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("TRUST_PROXY", "true")
     forwarded = _request([(b"x-forwarded-for", b"203.0.113.10, 10.0.0.8")])
     cloudflare = _request(
         [

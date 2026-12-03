@@ -105,6 +105,16 @@ def get_port() -> int:
 _SEED_ON_START_VALUES = frozenset({"1", "true", "yes", "on"})
 
 
+def trust_proxy() -> bool:
+    """Return whether ``X-Forwarded-For`` and ``CF-Connecting-IP`` are trusted.
+
+    Render's edge sets those headers. A client that can reach the process
+    directly can set them too, so they are ignored unless this is on.
+    """
+    raw = os.environ.get("TRUST_PROXY", "").strip().lower()
+    return raw in _SEED_ON_START_VALUES
+
+
 def demo_mode() -> bool:
     """Return whether this process is the public demo.
 
