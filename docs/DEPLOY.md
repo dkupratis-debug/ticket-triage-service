@@ -13,6 +13,7 @@ The running demo is the UI at <https://dkupratis-debug.github.io/ticket-triage-s
 | `CORS_ORIGINS` | Render | `https://dkupratis-debug.github.io` |
 | `SEED_ON_START` | Render | `true` for this demo. |
 | `DEMO_MODE` | Render | `true` for this demo. |
+| `TRUST_PROXY` | Render | `true` for this demo. Leave it unset anywhere the process is reached directly. |
 | `VITE_API_URL` | GitHub repository variable | `https://ticket-triage-service-9me2.onrender.com` |
 | `PORT` | Set by Render | The process reads it. Do not set it yourself. |
 
@@ -40,7 +41,7 @@ The running demo is the UI at <https://dkupratis-debug.github.io/ticket-triage-s
 5. On each boot the container runs migrations. When `DEMO_MODE` is on it then deletes every ticket and every user who is not `admin@example.com` or `agent@example.com`, and inserts the five fictional tickets and those two users again. That step is destructive and runs only in demo mode. `SEED_ON_START` still inserts missing rows and does not delete anything. Then Uvicorn starts.
 6. `GET /health` returns `{"status":"ok"}`. The public origin is `https://ticket-triage-service-9me2.onrender.com`.
 
-`DEMO_MODE` also refuses `POST /users` and stops accepting new tickets after 200 rows. Login attempts are limited to 10 per minute per client address, in memory, inside the one web process. A restart clears that window. The free instance sleeps when idle; the first request after sleep can take about a minute.
+`DEMO_MODE` also refuses `POST /users` and stops accepting new tickets after 200 rows. Login attempts are limited to 10 per minute per client address, in memory, inside the one web process. Expired addresses are dropped from that map. A restart clears the window. `TRUST_PROXY=true` tells the process to read the client from `CF-Connecting-IP`, then the first `X-Forwarded-For` hop. Without that setting the socket peer is used, because those headers can be set by the caller. The free instance sleeps when idle; the first request after sleep can take about a minute.
 
 ## 3. GitHub Pages
 
