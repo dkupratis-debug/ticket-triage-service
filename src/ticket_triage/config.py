@@ -38,6 +38,41 @@ def get_secret_key() -> str:
     return key
 
 
+# Values published in this repository for local development and CI.
+# They are not signing keys for a reachable service.
+_PLACEHOLDER_SECRET_KEYS = frozenset(
+    {
+        "dev-only-change-me-not-a-real-secret",
+        "ci-only-not-a-secret-do-not-reuse",
+        "test-only-secret-not-for-production",
+    }
+)
+_MIN_SECRET_KEY_LENGTH = 32
+
+
+def allows_placeholder_secret() -> bool:
+    """Local development and the test suite may use the published placeholders."""
+    return os.environ.get("APP_ENV", "").strip().lower() in {"dev", "test"}
+
+
+def validate_secret_key() -> None:
+    """Refuse a placeholder or short signing key outside dev and test.
+
+    The message does not include the key.
+    """
+    key = get_secret_key()
+    if allows_placeholder_secret():
+        return
+    if key in _PLACEHOLDER_SECRET_KEYS:
+        raise RuntimeError(
+            "SECRET_KEY is a documented placeholder. "
+            "Set a unique value of at least 32 characters, "
+            "or set APP_ENV=dev or APP_ENV=test for a local run."
+        )
+    if len(key) < _MIN_SECRET_KEY_LENGTH:
+        raise RuntimeError("SECRET_KEY must be at least 32 characters.")
+
+
 def get_cors_origins() -> list[str]:
     """Return allowed browser origins. ``*`` is rejected.
 
@@ -68,6 +103,17 @@ def get_port() -> int:
 
 
 _SEED_ON_START_VALUES = frozenset({"1", "true", "yes", "on"})
+
+
+def demo_mode() -> bool:
+    """Return whether this process is the public demo.
+
+    Unset, empty, and any value other than ``1``, ``true``, ``yes``, or
+    ``on`` leave demo mode off. Demo mode blocks account changes and, on
+    startup, replaces tickets with the fictional seed set.
+    """
+    raw = os.environ.get("DEMO_MODE", "").strip().lower()
+    return raw in _SEED_ON_START_VALUES
 
 
 def seed_on_start() -> bool:

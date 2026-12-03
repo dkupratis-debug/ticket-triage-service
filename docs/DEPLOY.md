@@ -2,17 +2,18 @@
 
 This is a $0 demo: the API is a Render free Docker web service, Postgres is Neon free, and the UI is GitHub Pages. Nothing in this file is a secret. Do not commit `SECRET_KEY` or `DATABASE_URL`.
 
-The live-demo section of the README stays empty until these steps have been done and the URLs exist.
+The running demo is the UI at <https://dkupratis-debug.github.io/ticket-triage-service/> and the API at <https://ticket-triage-service-9me2.onrender.com>.
 
 ## Where each variable goes
 
 | Variable | Where | Value |
 | --- | --- | --- |
 | `DATABASE_URL` | Render | The Neon connection string, including `?sslmode=require`. |
-| `SECRET_KEY` | Render | A long random string. Generate it in the dashboard. It signs JWTs. |
+| `SECRET_KEY` | Render | A unique string of at least 32 characters. Generate it in the dashboard. It signs JWTs. Do not use a placeholder from this repository. |
 | `CORS_ORIGINS` | Render | `https://dkupratis-debug.github.io` |
 | `SEED_ON_START` | Render | `true` for this demo. |
-| `VITE_API_URL` | GitHub repository variable | The public Render origin, such as `https://ticket-triage-api.onrender.com`. |
+| `DEMO_MODE` | Render | `true` for this demo. |
+| `VITE_API_URL` | GitHub repository variable | `https://ticket-triage-service-9me2.onrender.com` |
 | `PORT` | Set by Render | The process reads it. Do not set it yourself. |
 
 `CORS_ORIGINS` is the browser origin only. It has no path and no trailing slash. The Pages site lives at `https://dkupratis-debug.github.io/ticket-triage-service/`, and the origin the browser sends is `https://dkupratis-debug.github.io`. The API rejects `*`.
@@ -33,12 +34,13 @@ The live-demo section of the README stays empty until these steps have been done
 `render.yaml` is a blueprint with the same variable names and `sync: false` on every one of them, so applying the blueprint does not copy a secret out of git.
 
 1. In Render, create a Blueprint from this repository (or create a Web Service, runtime Docker, Dockerfile at the repository root, free plan).
-2. Enter the four variables from the table above. `SEED_ON_START` must be the string `true` (also accepted: `1`, `yes`, `on`). Any other value, including unset, skips seeding.
-3. Render sets `PORT`. The container listens on that port. The health check path is `/health`.
-4. On each boot the container runs migrations, then seeds only when `SEED_ON_START` is on, then starts Uvicorn.
-5. When the service is up, open `https://<your-service>.onrender.com/health`. The body is `{"status":"ok"}`. Copy the origin, with no path, for `VITE_API_URL`.
+2. Enter the variables from the table above. `SEED_ON_START` and `DEMO_MODE` accept `true`, `1`, `yes`, or `on`. Any other value, including unset, leaves that switch off.
+3. Leave `APP_ENV` unset on Render. `dev` and `test` are the only values that allow a placeholder or short `SECRET_KEY`, and those values are for a laptop and for CI.
+4. Render sets `PORT`. The container listens on that port. The health check path is `/health`.
+5. On each boot the container runs migrations. When `DEMO_MODE` is on it then deletes every ticket and every user who is not `admin@example.com` or `agent@example.com`, and inserts the five fictional tickets and those two users again. That step is destructive and runs only in demo mode. `SEED_ON_START` still inserts missing rows and does not delete anything. Then Uvicorn starts.
+6. `GET /health` returns `{"status":"ok"}`. The public origin is `https://ticket-triage-service-9me2.onrender.com`.
 
-Seeding inserts the five fictional tickets only when the tickets table is empty, and inserts each demo user only when that email is missing. Leaving `SEED_ON_START=true` on later boots does not duplicate those rows, and it does not insert anything else.
+`DEMO_MODE` also refuses `POST /users` and stops accepting new tickets after 200 rows. Login attempts are limited to 10 per minute per client address, in memory, inside the one web process. A restart clears that window. The free instance sleeps when idle; the first request after sleep can take about a minute.
 
 ## 3. GitHub Pages
 

@@ -3,10 +3,12 @@
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from ticket_triage.config import demo_mode
 from ticket_triage.db import get_session
+from ticket_triage.demo import DEMO_TICKET_LIMIT
 from ticket_triage.models import Ticket, TicketStatus, User, UserRole
 from ticket_triage.schemas import TicketCreate, TicketRead, TicketUpdate
 from ticket_triage.security import CurrentUser
@@ -39,6 +41,21 @@ def _apply_triage(ticket: Ticket, stated_priority: str | None = None) -> None:
     ticket.triage_overridden = False
 
 
+def _reject_demo_ticket_overflow(session: Session) -> None:
+    """Stop the public demo from accumulating tickets without bound."""
+    if not demo_mode():
+        return
+    count = session.scalar(select(func.count()).select_from(Ticket)) or 0
+    if count >= DEMO_TICKET_LIMIT:
+        raise HTTPException(
+            status_code=403,
+            detail=(
+                f"The demo holds at most {DEMO_TICKET_LIMIT} tickets. "
+                "Restarting the service restores the sample set."
+            ),
+        )
+
+
 def _reject_agent_close(user: User, status: TicketStatus | None) -> None:
     if status == TicketStatus.closed and user.role != UserRole.admin:
         raise HTTPException(status_code=403, detail="Only an admin can close a ticket")
@@ -57,6 +74,7 @@ def create_ticket(
     payload: TicketCreate, user: CurrentUser, session: DbSession
 ) -> Ticket:
     _reject_agent_close(user, payload.status)
+    _reject_demo_ticket_overflow(session)
     ticket = Ticket(
         title=payload.title,
         description=payload.description,

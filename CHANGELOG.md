@@ -19,4 +19,13 @@ This version is not tagged and the service is not deployed. `pyproject.toml` and
 - Docker Compose for PostgreSQL, the API, and the UI. The API container applies migrations before it serves traffic.
 - GitHub Actions jobs for the Python checks, the web checks, and an API image smoke test against `/health`.
 - A seed command with five fictional tickets and two dev-only users (`admin@example.com` and `agent@example.com`).
-- Deploy configuration for a public demo: the API listens on `PORT`, accepts a Neon `postgresql://...?sslmode=require` URL, and seeds the fictional demo data only when `SEED_ON_START` is on. `docs/DEPLOY.md` and `render.yaml` name the Render, Neon, and GitHub Pages settings. The demo is not deployed.
+- Deploy configuration for a public demo: the API listens on `PORT`, accepts a Neon `postgresql://...?sslmode=require` URL, and seeds the fictional demo data only when `SEED_ON_START` is on. `docs/DEPLOY.md` and `render.yaml` name the Render, Neon, and GitHub Pages settings.
+
+### Security
+
+- `DEMO_MODE` (off unless set) refuses `POST /users`, caps the demo at 200 tickets, and on startup deletes tickets and extra users before restoring the five fictional tickets and the two documented demo accounts. That reset does not run when demo mode is off, and there is no HTTP route for it.
+- `POST /auth/token` allows 10 attempts per minute per client address in one process, then returns 429 with `Retry-After`.
+- The process refuses a documented placeholder `SECRET_KEY`, or one shorter than 32 characters, unless `APP_ENV` is `dev` or `test`.
+- Runtime Python dependencies are locked in `requirements.lock`. Dependabot watches pip, npm, and GitHub Actions. Actions are pinned to commit SHAs.
+- Responses send HSTS, `nosniff`, `DENY` framing, `no-referrer`, a minimal Permissions-Policy, and a Content-Security-Policy. `/docs` and `/redoc` allow the Swagger CDN.
+- `SECURITY.md` describes how to report a vulnerability and that the demo accounts are public.

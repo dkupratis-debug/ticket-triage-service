@@ -5,12 +5,16 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
-COPY pyproject.toml README.md alembic.ini ./
+COPY requirements.lock pyproject.toml README.md alembic.ini ./
 COPY src ./src
 COPY alembic ./alembic
 COPY docker/entrypoint.sh /app/docker-entrypoint.sh
 
-RUN pip install --no-cache-dir --disable-pip-version-check --root-user-action=ignore . \
+# Install the locked runtime dependencies, then this package without resolving again.
+RUN pip install --no-cache-dir --disable-pip-version-check --root-user-action=ignore \
+      --require-hashes --requirement requirements.lock \
+    && pip install --no-cache-dir --no-deps --disable-pip-version-check \
+      --root-user-action=ignore . \
     && chmod +x /app/docker-entrypoint.sh
 
 # The server does not need root. It listens on PORT (8000 when unset).
