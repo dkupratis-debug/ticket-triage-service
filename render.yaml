@@ -1,0 +1,18 @@
+# Render blueprint for the API. This file holds no secret values.
+# sync: false means the value is typed into the Render dashboard and stays there.
+services:
+  - type: web
+    name: ticket-triage-api
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /health
+    envVars:
+      - key: SECRET_KEY
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: CORS_ORIGINS
+        sync: false
+      - key: SEED_ON_START
+        sync: false

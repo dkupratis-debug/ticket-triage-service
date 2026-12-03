@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { BrowserRouter, Link, Navigate, Route, Routes, useLocation } from 'react-router'
 import { AuthProvider, useAuth } from './auth.tsx'
+import { routerBasename } from './basename.ts'
 import { LoginPage } from './pages/LoginPage.tsx'
 import { NewTicketPage } from './pages/NewTicketPage.tsx'
 import { TicketDetailPage } from './pages/TicketDetailPage.tsx'
@@ -10,7 +11,7 @@ import { UsersPage } from './pages/UsersPage.tsx'
 export function App() {
   return (
     <AuthProvider>
-      <BrowserRouter>
+      <BrowserRouter basename={routerBasename(import.meta.env.BASE_URL)}>
         <AppRoutes />
       </BrowserRouter>
     </AuthProvider>

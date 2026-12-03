@@ -2,6 +2,7 @@ import { cleanup, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { App } from './App.tsx'
+import { routerBasename } from './basename.ts'
 import type { Ticket, User } from './types.ts'
 
 const agent: User = {
@@ -100,6 +101,11 @@ beforeEach(() => {
   sessionStorage.clear()
   window.history.pushState({}, '', '/')
   vi.unstubAllGlobals()
+})
+
+test('the Pages base path is the router basename', () => {
+  expect(routerBasename('/')).toBeUndefined()
+  expect(routerBasename('/ticket-triage-service/')).toBe('/ticket-triage-service')
 })
 
 test('signing in stores the token and shows the ticket list', async () => {

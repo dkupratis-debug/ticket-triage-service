@@ -8,7 +8,12 @@ _DEFAULT_DATABASE_URL = (
 
 
 def normalize_database_url(url: str) -> str:
-    """Rewrite a plain ``postgresql://`` URL so SQLAlchemy uses the psycopg 3 driver."""
+    """Rewrite a plain ``postgresql://`` URL so SQLAlchemy uses the psycopg 3 driver.
+
+    A Neon URL is ``postgresql://user:pass@host/db?sslmode=require``. Only the
+    scheme changes. ``sslmode`` stays in the query string, and the psycopg
+    dialect passes it through as a connection argument.
+    """
     if url.startswith("postgresql://"):
         return "postgresql+psycopg://" + url.removeprefix("postgresql://")
     if url.startswith("postgres://"):
@@ -43,6 +48,36 @@ def get_cors_origins() -> list[str]:
     if any(origin == "*" for origin in origins):
         raise RuntimeError("CORS_ORIGINS must list explicit origins, not *")
     return origins
+
+
+def get_port() -> int:
+    """Return the port Uvicorn should bind.
+
+    Render sets ``PORT``. Local runs and Compose leave it unset and use 8000.
+    """
+    raw = os.environ.get("PORT", "8000").strip()
+    if raw == "":
+        raw = "8000"
+    try:
+        port = int(raw)
+    except ValueError as exc:
+        raise RuntimeError("PORT must be an integer") from exc
+    if port < 1 or port > 65535:
+        raise RuntimeError("PORT must be between 1 and 65535")
+    return port
+
+
+_SEED_ON_START_VALUES = frozenset({"1", "true", "yes", "on"})
+
+
+def seed_on_start() -> bool:
+    """Return whether startup should insert the fictional demo data.
+
+    Unset, empty, and any value other than ``1``, ``true``, ``yes``, or
+    ``on`` leave seeding off. The seed itself skips rows that already exist.
+    """
+    raw = os.environ.get("SEED_ON_START", "").strip().lower()
+    return raw in _SEED_ON_START_VALUES
 
 
 def get_token_ttl_minutes() -> int:

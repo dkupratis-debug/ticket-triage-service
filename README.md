@@ -107,7 +107,7 @@ Vite serves <http://localhost:5173>. Restart the API after changing `CORS_ORIGIN
 
 ## Dev-only users
 
-The seed command creates these accounts for local development. The passwords are placeholders published in this README. They are not production credentials.
+The seed command creates these accounts for local development. The passwords are placeholders published in this README. They are not production credentials. A public demo that sets `SEED_ON_START=true` uses these same accounts on purpose, so a reviewer can sign in. See [docs/DEPLOY.md](docs/DEPLOY.md).
 
 | Email | Password | Role |
 | --- | --- | --- |
@@ -202,12 +202,15 @@ tests/           pytest
 web/             React and TypeScript UI
 docker/          API container entrypoint
 docker-compose.yml
+render.yaml      Render blueprint, with no secret values
+docs/DEPLOY.md   Neon, Render, and GitHub Pages steps
 .github/workflows/ci.yml
+.github/workflows/pages.yml
 ```
 
 ## Live demo
 
-A public URL will go here after the deploy step. Until then, run the stack with the Quick start above. Nothing in this repository is deployed, and `1.0.0` is not tagged.
+The public URL will go here after the steps in [docs/DEPLOY.md](docs/DEPLOY.md) have been run. This repository is not deployed, and `1.0.0` is not tagged.
 
 ## Roadmap
 
@@ -216,5 +219,5 @@ A public URL will go here after the deploy step. Until then, run the stack with 
 3. Rule-based auto-triage — done
 4. JWT authentication with agent and admin roles — done
 5. TypeScript UI — done
-6. Portfolio README, diagram, and screenshots — in progress
-7. Deploy, then tag v1.0.0
+6. Portfolio README, diagram, and screenshots — done
+7. Public demo on Render, Neon, and GitHub Pages — in progress
