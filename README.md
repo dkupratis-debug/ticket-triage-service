@@ -138,7 +138,7 @@ curl -s -X POST http://127.0.0.1:8000/auth/token \
   -d 'username=agent@example.com&password=dev-agent-password'
 ```
 
-Passwords are hashed with Argon2id. The JWT expires after `ACCESS_TOKEN_EXPIRE_MINUTES` (30 by default). A missing or bad token is 401. A signed-in user with the wrong role is 403. Login allows 10 attempts per minute per client address, then 429. That window is stored in the process.
+Passwords are hashed with Argon2id. The JWT expires after `ACCESS_TOKEN_EXPIRE_MINUTES` (30 by default). A missing or bad token is 401. A signed-in user with the wrong role is 403. Login allows 10 attempts per minute per client address, then 429. That window is stored in the process, and addresses with no attempts left in the window are dropped. `TRUST_PROXY` must be on before `X-Forwarded-For` is used; Compose leaves it off.
 
 Deploy steps, including `DEMO_MODE`, are in [docs/DEPLOY.md](docs/DEPLOY.md). How to report a vulnerability is in [SECURITY.md](SECURITY.md).
 

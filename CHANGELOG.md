@@ -24,7 +24,7 @@ This version is not tagged and the service is not deployed. `pyproject.toml` and
 ### Security
 
 - `DEMO_MODE` (off unless set) refuses `POST /users`, caps the demo at 200 tickets, and on startup deletes tickets and extra users before restoring the five fictional tickets and the two documented demo accounts. That reset does not run when demo mode is off, and there is no HTTP route for it.
-- `POST /auth/token` allows 10 attempts per minute per client address in one process, then returns 429 with `Retry-After`.
+- `POST /auth/token` allows 10 attempts per minute per client address in one process, then returns 429 with `Retry-After`. Expired attempts are not counted, and an address with none left is removed. `X-Forwarded-For` and `CF-Connecting-IP` are used only when `TRUST_PROXY` is on.
 - The process refuses a documented placeholder `SECRET_KEY`, or one shorter than 32 characters, unless `APP_ENV` is `dev` or `test`.
 - Runtime Python dependencies are locked in `requirements.lock`. Dependabot watches pip, npm, and GitHub Actions. Actions are pinned to commit SHAs.
 - Responses send HSTS, `nosniff`, `DENY` framing, `no-referrer`, a minimal Permissions-Policy, and a Content-Security-Policy. `/docs` and `/redoc` allow the Swagger CDN.
