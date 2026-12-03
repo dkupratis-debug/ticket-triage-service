@@ -28,8 +28,9 @@ class LoginLimiter:
         """Record an attempt.
 
         Return Retry-After seconds when the key is over the limit.
-        Addresses whose windows have expired are dropped, so the map does
-        not grow for the life of the process.
+        Each stored attempt is kept only while it is inside the window.
+        An address with none left is removed, so the map does not grow
+        for the life of the process.
         """
         moment = time.monotonic() if now is None else now
         with self._lock:
@@ -43,12 +44,14 @@ class LoginLimiter:
             return None
 
     def _drop_expired(self, moment: float) -> None:
-        expired = [
-            key
-            for key, stamps in self._hits.items()
-            if all(moment - stamp >= self.window_seconds for stamp in stamps)
-        ]
-        for key in expired:
+        empty: list[str] = []
+        for key, stamps in self._hits.items():
+            recent = [stamp for stamp in stamps if moment - stamp < self.window_seconds]
+            if recent:
+                self._hits[key] = recent
+            else:
+                empty.append(key)
+        for key in empty:
             del self._hits[key]
 
     def reset(self) -> None:

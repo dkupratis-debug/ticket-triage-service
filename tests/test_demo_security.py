@@ -196,6 +196,16 @@ def test_expired_login_buckets_are_removed() -> None:
     assert list(limiter._hits) == ["fresh"]
 
 
+def test_expired_attempts_in_an_active_bucket_do_not_count() -> None:
+    limiter = LoginLimiter(limit=10, window_seconds=60)
+    assert limiter.check("client", now=0) is None
+    for _ in range(9):
+        assert limiter.check("client", now=59) is None
+    assert limiter.check("client", now=61) is None
+    assert limiter._hits["client"].count(0) == 0
+    assert len(limiter._hits["client"]) == 10
+
+
 def test_forwarded_headers_do_not_reset_the_limit_without_trust_proxy(
     client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
