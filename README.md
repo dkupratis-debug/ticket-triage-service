@@ -1,5 +1,7 @@
 # ticket-triage-service
 
+[![Walkthrough of the live demo: sign in as the demo agent, view the ticket list, and create a ticket that is auto-triaged with category billing, priority high, and a reason](docs/demo.gif)](https://dkupratis-debug.github.io/ticket-triage-service/)
+
 [![CI](https://github.com/dkupratis-debug/ticket-triage-service/actions/workflows/ci.yml/badge.svg)](https://github.com/dkupratis-debug/ticket-triage-service/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/github/license/dkupratis-debug/ticket-triage-service)](LICENSE)
 
