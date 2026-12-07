@@ -108,6 +108,54 @@ test('the Pages base path is the router basename', () => {
   expect(routerBasename('/ticket-triage-service/')).toBe('/ticket-triage-service')
 })
 
+test('the sign-in link opens a keyboard-friendly walkthrough with local results', async () => {
+  const fetchSpy = vi.fn()
+  vi.stubGlobal('fetch', fetchSpy)
+  const user = userEvent.setup()
+  render(<App />)
+
+  await user.click(await screen.findByRole('link', { name: 'Try the no-sign-in walkthrough' }))
+
+  expect(window.location.search).toBe('?walkthrough=1')
+  const result = screen.getByRole('status')
+  expect(result).toHaveTextContent('1. Automated suggestion')
+  expect(result).toHaveTextContent('Billing')
+  expect(result).toHaveTextContent('Urgent')
+
+  await user.tab()
+  const action = screen.getByRole('button', { name: 'Apply agent correction' })
+  expect(action).toHaveFocus()
+  await user.keyboard('{Enter}')
+  expect(result).toHaveTextContent('2. Agent correction')
+  expect(result).toHaveTextContent('How-to')
+  expect(result).toHaveTextContent('Low')
+  expect(screen.getByRole('button', { name: 'Rerun triage' })).toHaveFocus()
+
+  await user.keyboard('{Enter}')
+  expect(result).toHaveTextContent('3. Rerun result')
+  expect(result).toHaveTextContent('How-to')
+  expect(result).toHaveTextContent('Low')
+
+  await user.keyboard('{Enter}')
+  expect(result).toHaveTextContent('1. Automated suggestion')
+  expect(result).toHaveTextContent('Billing')
+  expect(result).toHaveTextContent('Urgent')
+  expect(fetchSpy).not.toHaveBeenCalled()
+  expect(sessionStorage.getItem('ticket_triage_token')).toBeNull()
+})
+
+test('the direct walkthrough link leaves an existing session untouched', () => {
+  const fetchSpy = vi.fn()
+  vi.stubGlobal('fetch', fetchSpy)
+  sessionStorage.setItem('ticket_triage_token', 'local-session')
+  window.history.pushState({}, '', '/?walkthrough=1')
+  render(<App />)
+
+  expect(screen.getByRole('heading', { name: 'Ticket Triage walkthrough' })).toBeInTheDocument()
+  expect(fetchSpy).not.toHaveBeenCalled()
+  expect(sessionStorage.getItem('ticket_triage_token')).toBe('local-session')
+})
+
 test('signing in stores the token and shows the ticket list', async () => {
   installFetch(agent)
   const user = userEvent.setup()

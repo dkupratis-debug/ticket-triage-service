@@ -165,6 +165,26 @@ textarea {
   width: min(24rem, 100%);
 }
 
+.walkthrough {
+  display: grid;
+  max-width: 42rem;
+  gap: 1rem;
+}
+
+.walkthrough h1,
+.walkthrough h2,
+.walkthrough p {
+  margin: 0;
+}
+
+.walkthrough header p {
+  margin-top: 0.4rem;
+}
+
+.walkthrough button {
+  align-self: flex-start;
+}
+
 table {
   width: 100%;
   border-collapse: collapse;
