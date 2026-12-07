@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { FormEvent } from 'react'
-import { Navigate } from 'react-router'
+import { Link, Navigate } from 'react-router'
 import { ApiError } from '../api.ts'
 import { useAuth } from '../auth.tsx'
 
@@ -57,6 +57,7 @@ export function LoginPage() {
         <button type="submit" disabled={pending}>
           {pending ? 'Signing in…' : 'Sign in'}
         </button>
+        <Link to="/?walkthrough=1">Try the no-sign-in walkthrough</Link>
       </form>
     </main>
   )

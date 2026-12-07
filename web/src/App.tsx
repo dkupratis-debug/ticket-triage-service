@@ -7,18 +7,30 @@ import { NewTicketPage } from './pages/NewTicketPage.tsx'
 import { TicketDetailPage } from './pages/TicketDetailPage.tsx'
 import { TicketListPage } from './pages/TicketListPage.tsx'
 import { UsersPage } from './pages/UsersPage.tsx'
+import { WalkthroughPage } from './pages/WalkthroughPage.tsx'
 
 export function App() {
   return (
-    <AuthProvider>
-      <BrowserRouter basename={routerBasename(import.meta.env.BASE_URL)}>
-        <AppRoutes />
-      </BrowserRouter>
-    </AuthProvider>
+    <BrowserRouter basename={routerBasename(import.meta.env.BASE_URL)}>
+      <AppRoutes />
+    </BrowserRouter>
   )
 }
 
 export function AppRoutes() {
+  const { pathname, search } = useLocation()
+  if (pathname === '/' && new URLSearchParams(search).get('walkthrough') === '1') {
+    return <WalkthroughPage />
+  }
+
+  return (
+    <AuthProvider>
+      <AccountRoutes />
+    </AuthProvider>
+  )
+}
+
+function AccountRoutes() {
   return (
     <Routes>
       <Route path="/login" element={<LoginPage />} />
