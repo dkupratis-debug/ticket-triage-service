@@ -41,6 +41,8 @@ def test_login_success_and_me(client: TestClient) -> None:
     response = _login(client, DEV_AGENT_EMAIL, DEV_AGENT_PASSWORD)
 
     assert response.status_code == 200
+    assert response.headers["Cache-Control"] == "no-store"
+    assert response.headers["Pragma"] == "no-cache"
     body = response.json()
     assert body["token_type"] == "bearer"
     assert body["access_token"]
