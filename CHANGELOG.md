@@ -5,7 +5,7 @@ Version numbers follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html
 
 ## [1.0.0] - Unreleased
 
-This version is not tagged and the service is not deployed. `pyproject.toml` and the OpenAPI `version` field still say `0.1.0`. The notes below describe the service as it works today.
+The public demo is live. The `1.0.0` release is pending, and the Python package and OpenAPI metadata currently report `0.1.0`.
 
 ### Added
 
