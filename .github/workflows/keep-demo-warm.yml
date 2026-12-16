@@ -1,0 +1,39 @@
+name: Keep demo warm
+
+on:
+  schedule:
+    # About every 10 minutes. Render free web services sleep after about 15
+    # minutes without traffic. GitHub may delay a scheduled run, and it pauses
+    # this schedule after 60 days without repository activity.
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  DEMO_HEALTH_URL: https://ticket-triage-service-9me2.onrender.com/health
+
+jobs:
+  ping:
+    name: Ping /health
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: GET /health
+        run: |
+          set -eu
+          # A cold start can take about a minute. Retry so that wait does not fail the run.
+          attempts=4
+          for attempt in $(seq 1 "$attempts"); do
+            echo "Attempt ${attempt}/${attempts}: ${DEMO_HEALTH_URL}"
+            if curl --fail --silent --show-error --max-time 90 "$DEMO_HEALTH_URL"; then
+              printf '\n'
+              exit 0
+            fi
+            if [ "$attempt" -lt "$attempts" ]; then
+              sleep 15
+            fi
+          done
+          echo "GET ${DEMO_HEALTH_URL} did not return 200 after ${attempts} attempts" >&2
+          exit 1
