@@ -22,6 +22,8 @@ These passwords are published on purpose so a reviewer can sign in. They are not
 
 The API is a Render free web service. The first request after it has been idle can take about a minute while the instance wakes. With `DEMO_MODE` on, a restart restores the five fictional tickets and the two accounts above, and `POST /users` is refused, so the demo cannot create accounts. Ticket create, triage, and override stay available, up to 200 tickets.
 
+A scheduled workflow keeps the demo warm by requesting `GET /health` about every 10 minutes. GitHub pauses scheduled workflows after 60 days without repository activity.
+
 ## Ticket list
 
 The list below is the local Compose UI, signed in as the agent, with the fictional seed tickets. The live site shows the same screens.
