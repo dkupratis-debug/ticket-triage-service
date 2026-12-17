@@ -36,7 +36,7 @@ An agent opens a ticket and the service answers with a category, a priority, and
 
 - Tickets live in PostgreSQL. Status is `open`, `in_progress`, `resolved`, or `closed`.
 - The list filters by status, category, and priority, and pages with `limit` and `offset` (default 20, maximum 100).
-- On create, local rules set `category`, `priority`, and `triage_reason`. A stated priority is a hint; a content rule can outrank it.
+- On create, local rules set `category`, `priority`, and `triage_reason`. A stated priority is a hint; a content rule can outrank it. The submitted value is stored and returned as `stated_priority`, or null when the request omits it.
 - `POST /tickets/{id}/retriage` runs the rules again from the current title and description.
 - `PATCH` can set `priority` or `category`. That manual override stays in place when triage runs again.
 - `POST /auth/token` is the OAuth2 password flow and returns a short-lived JWT. `GET /auth/me` returns the signed-in user.
@@ -82,7 +82,7 @@ Triage is a pure function in `src/ticket_triage/triage.py`. It does not call ano
 - pytest, Ruff, and mypy
 - Docker Compose, an Nginx image for the local UI, GitHub Actions, and GitHub Pages
 
-The Python package and the OpenAPI document still report version `0.1.0`. [CHANGELOG.md](CHANGELOG.md) describes the `1.0.0` release, which is not tagged yet.
+The Python package and the OpenAPI document still report version `0.1.0`. [CHANGELOG.md](CHANGELOG.md) keeps those notes under Unreleased. The `1.0.0` release is not tagged yet.
 
 ## Run it locally
 
@@ -176,14 +176,14 @@ npm test
 
 Ticket routes and user routes require a bearer token. `GET /health` does not.
 
-Creating a ticket runs the triage rules. `priority` on that request is the priority the customer stated. The response `category`, `priority`, and `triage_reason` are the rule result. `POST /tickets/{id}/retriage` does not reuse a stated priority. Setting `priority` or `category` with `PATCH` sets `triage_overridden`, and retriage leaves those fields in place.
+Creating a ticket runs the triage rules. `priority` on that request is the priority the customer stated. The response `category`, `priority`, and `triage_reason` are the rule result. The response also includes `stated_priority`, that same submitted value, or null when the request omitted it. `POST /tickets/{id}/retriage` does not reuse a stated priority. Setting `priority` or `category` with `PATCH` sets `triage_overridden`, and retriage leaves those fields in place. `stated_priority` stays as it was stored on create.
 
 | Method | Path | Who | What it does |
 | --- | --- | --- | --- |
 | `GET` | `/health` | anyone | Process is up. Does not query the database. |
 | `POST` | `/auth/token` | anyone | Form fields `username` (email) and `password`. Returns a JWT. Ten attempts per minute, then 429. |
 | `GET` | `/auth/me` | signed in | The current user. The password is never included. |
-| `POST` | `/tickets` | agent or admin | Create and triage a ticket. Status defaults to `open`. Returns 201. Demo mode stops at 200 tickets. |
+| `POST` | `/tickets` | agent or admin | Create and triage a ticket. Status defaults to `open`. Returns 201, including `stated_priority`. Demo mode stops at 200 tickets. |
 | `GET` | `/tickets` | agent or admin | Newest first. Query: `status`, `category`, `priority`, `limit` (1–100, default 20), `offset`. |
 | `GET` | `/tickets/{id}` | agent or admin | One ticket. Unknown id returns 404. |
 | `PATCH` | `/tickets/{id}` | agent or admin | Update any subset of the fields. Omitted fields stay. `status=closed` is admin only. |

@@ -172,8 +172,8 @@ def triage(
     """Classify ``title`` and ``description``.
 
     ``stated_priority`` is the priority the customer wrote, not the result.
-    Content rules can outrank it. Retriage does not pass one, because this
-    service does not store the original claim separately.
+    Content rules can outrank it. Callers that need the original claim store
+    it themselves. Retriage does not pass one.
     """
     text = f"{title}\n{description}"
     category = _category(text)

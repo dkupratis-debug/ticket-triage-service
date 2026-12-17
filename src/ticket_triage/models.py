@@ -41,6 +41,9 @@ class Ticket(Base):
         index=True,
     )
     priority: Mapped[str | None] = mapped_column(String(32), default=None)
+    # The priority the customer submitted. Null when the request omitted it.
+    # ``priority`` remains the triage result, which can differ from this value.
+    stated_priority: Mapped[str | None] = mapped_column(String(32), default=None)
     category: Mapped[str | None] = mapped_column(String(64), default=None)
     triage_reason: Mapped[str | None] = mapped_column(Text(), default=None)
     triage_overridden: Mapped[bool] = mapped_column(
