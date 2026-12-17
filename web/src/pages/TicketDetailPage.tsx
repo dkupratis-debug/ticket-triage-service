@@ -135,6 +135,10 @@ export function TicketDetailPage() {
               <dt>Priority</dt>
               <dd>{ticket.priority ?? '—'}</dd>
             </div>
+            <div>
+              <dt>Stated priority</dt>
+              <dd>{ticket.stated_priority ?? '—'}</dd>
+            </div>
           </dl>
           <section className="card">
             <h2>Triage</h2>

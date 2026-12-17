@@ -73,6 +73,13 @@ class TicketRead(BaseModel):
     customer_email: EmailStr
     status: TicketStatus
     priority: str | None
+    stated_priority: str | None = Field(
+        default=None,
+        description=(
+            "Priority the customer submitted on create. "
+            "Null when the request omitted it. Independent of the triaged priority."
+        ),
+    )
     category: str | None
     triage_reason: str | None
     triage_overridden: bool

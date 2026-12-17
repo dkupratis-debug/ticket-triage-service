@@ -3,12 +3,13 @@
 This file follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Version numbers follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.0.0] - Unreleased
+## [Unreleased]
 
 The public demo is live. The `1.0.0` release is pending, and the Python package and OpenAPI metadata currently report `0.1.0`.
 
 ### Added
 
+- `POST /tickets` stores the priority a customer submits and returns it as `stated_priority`. The triaged `priority` is unchanged. A request that omits priority stores null. `PATCH` and retriage leave `stated_priority` in place.
 - FastAPI service with `GET /health`, which does not query the database.
 - Ticket storage in PostgreSQL through SQLAlchemy 2 and Alembic: create, fetch, update, and a newest-first list with status, category, and priority filters plus `limit` and `offset`.
 - Rule-based triage on create. The stored result is a category, a priority, and a `triage_reason` that names the matching rule. `POST /tickets/{id}/retriage` runs the rules again. A manual `PATCH` of priority or category is kept.

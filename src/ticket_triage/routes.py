@@ -75,13 +75,14 @@ def create_ticket(
 ) -> Ticket:
     _reject_agent_close(user, payload.status)
     _reject_demo_ticket_overflow(session)
+    stated = payload.priority.value if payload.priority is not None else None
     ticket = Ticket(
         title=payload.title,
         description=payload.description,
         customer_email=str(payload.customer_email),
         status=payload.status,
+        stated_priority=stated,
     )
-    stated = payload.priority.value if payload.priority is not None else None
     _apply_triage(ticket, stated)
     return _save(session, ticket)
 

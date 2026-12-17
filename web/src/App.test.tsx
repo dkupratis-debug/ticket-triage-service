@@ -22,6 +22,7 @@ const tickets: Ticket[] = [
     customer_email: 'jordan.lee@example.com',
     status: 'open',
     priority: 'normal',
+    stated_priority: null,
     category: 'billing',
     triage_reason: 'Category billing. Priority normal.',
     triage_overridden: false,
@@ -35,6 +36,7 @@ const tickets: Ticket[] = [
     customer_email: 'alex.morgan@example.com',
     status: 'open',
     priority: 'high',
+    stated_priority: 'urgent',
     category: 'account',
     triage_reason: 'Category account. Priority high.',
     triage_overridden: false,
@@ -180,6 +182,7 @@ test('an agent does not see close or the users list', async () => {
 
   expect(await screen.findByRole('heading', { name: 'Cannot sign in' })).toBeInTheDocument()
   expect(screen.getByText(/Category account/)).toBeInTheDocument()
+  expect(screen.getByText('Stated priority').parentElement).toHaveTextContent('urgent')
   expect(screen.queryByRole('button', { name: 'Close ticket' })).not.toBeInTheDocument()
   expect(screen.queryByRole('link', { name: 'Users' })).not.toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'Save override' })).toBeInTheDocument()

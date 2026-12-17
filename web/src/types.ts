@@ -20,6 +20,7 @@ export type Ticket = {
   customer_email: string
   status: TicketStatus
   priority: Priority | null
+  stated_priority: Priority | null
   category: Category | null
   triage_reason: string | null
   triage_overridden: boolean

@@ -58,6 +58,7 @@ def test_create_ticket_defaults_status_and_triage_fields(client: TestClient) -> 
     assert body["customer_email"] == "alex.morgan@example.com"
     assert body["status"] == "open"
     assert body["priority"] == "normal"
+    assert body["stated_priority"] is None
     assert body["category"] == "other"
     assert body["triage_overridden"] is False
     assert "Category is other" in body["triage_reason"]
@@ -129,6 +130,46 @@ def test_list_filters_by_category_and_priority(client: TestClient) -> None:
 
     assert listed.status_code == 200
     assert [item["id"] for item in listed.json()] == [billing["id"]]
+
+
+def test_create_stores_stated_priority_when_triage_outranks_it(
+    client: TestClient,
+) -> None:
+    """A submitted priority is stored even when a content rule replaces it."""
+    created = client.post(
+        "/tickets",
+        json=_payload(
+            title="Typo",
+            description="The wording on the button is wrong.",
+            priority="urgent",
+        ),
+    )
+
+    assert created.status_code == 201
+    body = created.json()
+    assert body["stated_priority"] == "urgent"
+    assert body["priority"] == "low"
+    assert "cosmetic" in body["triage_reason"]
+
+    ticket_id = body["id"]
+    fetched = client.get(f"/tickets/{ticket_id}")
+    assert fetched.status_code == 200
+    assert fetched.json()["stated_priority"] == "urgent"
+    assert fetched.json()["priority"] == "low"
+
+    listed = client.get("/tickets")
+    assert listed.status_code == 200
+    assert listed.json()[0]["stated_priority"] == "urgent"
+
+    patched = client.patch(f"/tickets/{ticket_id}", json={"priority": "high"})
+    assert patched.status_code == 200
+    assert patched.json()["priority"] == "high"
+    assert patched.json()["stated_priority"] == "urgent"
+
+    kept = client.post(f"/tickets/{ticket_id}/retriage")
+    assert kept.status_code == 200
+    assert kept.json()["priority"] == "high"
+    assert kept.json()["stated_priority"] == "urgent"
 
 
 def test_get_ticket_and_missing(client: TestClient) -> None:
