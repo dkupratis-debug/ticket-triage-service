@@ -58,6 +58,12 @@ export function WalkthroughPage() {
           {current.action}
         </button>
       </section>
+      {step === STEPS.length - 1 && (
+        <p>
+          <a href="https://github.com/dkupratis-debug" rel="noreferrer">Follow Dave on GitHub</a>
+          {' '}for more support tickets you can turn into regression tests.
+        </p>
+      )}
       <p><Link to="/login">Sign in to the live demo</Link></p>
     </main>
   )

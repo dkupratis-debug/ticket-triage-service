@@ -11,6 +11,8 @@ A support desk records a ticket, gets a readable first guess at category and pri
 
 The [no-sign-in walkthrough](https://dkupratis-debug.github.io/ticket-triage-service/?walkthrough=1) uses a fictional missing-invoice ticket. Apply an agent correction and see how the result holds up on a rerun. The example runs entirely in your browser.
 
+[Follow Dave on GitHub](https://github.com/dkupratis-debug) for support tickets you can turn into regression tests.
+
 The UI is <https://dkupratis-debug.github.io/ticket-triage-service/>. API docs are <https://ticket-triage-service-9me2.onrender.com/docs>.
 
 | Email | Password | Role |
