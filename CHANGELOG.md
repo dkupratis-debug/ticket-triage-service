@@ -7,6 +7,13 @@ Version numbers follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html
 
 The public demo is live. The `1.0.0` release is pending, and the Python package and OpenAPI metadata currently report `0.1.0`.
 
+### Fixed
+
+- Concurrent demo ticket creates share a PostgreSQL transaction lock so they cannot both claim the last slot. Simultaneous user creation with the same email returns the existing HTTP 409 conflict response; unrelated integrity errors remain errors.
+- Browser storage failures no longer prevent sign-in, initial rendering or in-memory logout. Late responses and abandoned logins cannot clear or overwrite a later session. An unavailable identity check offers retry before account controls are shown.
+- Changing a ticket filter or page hides the previous response until the new request succeeds. Failed loads show a retry action without stale rows or a continuing loading message.
+- Navigating between ticket detail URLs resets the displayed ticket and pending edits. A late save for an earlier ticket cannot replace the current display. Invalid numeric IDs are rejected before an API request.
+
 ### Added
 
 - `POST /tickets` stores the priority a customer submits and returns it as `stated_priority`. The triaged `priority` is unchanged. A request that omits priority stores null. `PATCH` and retriage leave `stated_priority` in place.

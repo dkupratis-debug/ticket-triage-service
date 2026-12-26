@@ -82,13 +82,23 @@ function AccountRoutes() {
 }
 
 function RequireAuth({ children }: { children: ReactNode }) {
-  const { token, ready } = useAuth()
+  const { token, ready, error, retry, logout } = useAuth()
   const location = useLocation()
   if (!ready) {
     return <p className="muted">Loading…</p>
   }
   if (token === null) {
     return <Navigate to="/login" replace state={{ from: location.pathname }} />
+  }
+  if (error !== null) {
+    return <main className="login">
+      <section className="card">
+        <h1>Check your session</h1>
+        <p role="alert">{error}</p>
+        <button type="button" onClick={retry}>Retry session check</button>
+        <button type="button" className="button-quiet" onClick={logout}>Log out</button>
+      </section>
+    </main>
   }
   return children
 }

@@ -1,14 +1,37 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { ApiError, fetchMe, loginRequest } from './api.ts'
 import type { User } from './types.ts'
 
 const STORAGE_KEY = 'ticket_triage_token'
 
+type Session = { token: string }
+
+function readSession(): Session | null {
+  try {
+    const token = sessionStorage.getItem(STORAGE_KEY)
+    return token ? { token } : null
+  } catch {
+    return null
+  }
+}
+
+function persistSession(session: Session | null): void {
+  try {
+    if (session === null) sessionStorage.removeItem(STORAGE_KEY)
+    else sessionStorage.setItem(STORAGE_KEY, session.token)
+  } catch {
+    // Browser storage is optional. Clearing memory must still work, even
+    // though a denied removal can leave a previously persisted token behind.
+  }
+}
+
 type AuthValue = {
   token: string | null
   user: User | null
   ready: boolean
+  error: string | null
+  retry: () => void
   login: (email: string, password: string) => Promise<void>
   logout: () => void
 }
@@ -16,57 +39,86 @@ type AuthValue = {
 const AuthContext = createContext<AuthValue | null>(null)
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [token, setToken] = useState<string | null>(() => sessionStorage.getItem(STORAGE_KEY))
+  const [session, setSession] = useState<Session | null>(readSession)
+  const activeSession = useRef(session)
+  const loginGeneration = useRef(0)
+  const token = session?.token ?? null
   const [user, setUser] = useState<User | null>(null)
   const [ready, setReady] = useState(token === null)
+  const [error, setError] = useState<string | null>(null)
+  const [attempt, setAttempt] = useState(0)
+
+  useEffect(() => () => {
+    // Leaving for the public walkthrough also abandons any pending login.
+    // Do not let it overwrite storage owned by a later provider instance.
+    loginGeneration.current += 1
+  }, [])
+
+  // Requests capture this session's callback. A late 401 can only invalidate
+  // its own session, even if a later login happens to return the same token.
+  const logout = useCallback(() => {
+    if (activeSession.current !== session) return
+    loginGeneration.current += 1
+    activeSession.current = null
+    setSession(null)
+    setUser(null)
+    setError(null)
+    setReady(true)
+    persistSession(null)
+  }, [session])
+
+  const retry = useCallback(() => {
+    setError(null)
+    setReady(false)
+    setAttempt((value) => value + 1)
+  }, [])
 
   useEffect(() => {
-    if (token === null) {
+    if (session === null) {
       return
     }
     let cancelled = false
-    fetchMe(token, () => {
-      sessionStorage.removeItem(STORAGE_KEY)
-      setToken(null)
+    fetchMe(session.token, () => {
+      if (!cancelled) logout()
     })
       .then((me) => {
-        if (!cancelled) {
+        if (!cancelled && activeSession.current === session) {
           setUser(me)
+          setError(null)
         }
       })
       .catch((error: unknown) => {
-        if (!cancelled && error instanceof ApiError && error.status === 401) {
-          sessionStorage.removeItem(STORAGE_KEY)
-          setToken(null)
-          setUser(null)
+        if (!cancelled && activeSession.current === session
+            && !(error instanceof ApiError && error.status === 401)) {
+          setError('Could not verify your session. Check your connection and try again.')
         }
       })
       .finally(() => {
-        if (!cancelled) {
+        if (!cancelled && activeSession.current === session) {
           setReady(true)
         }
       })
     return () => {
       cancelled = true
     }
-  }, [token])
-
-  const logout = useCallback(() => {
-    sessionStorage.removeItem(STORAGE_KEY)
-    setToken(null)
-    setUser(null)
-  }, [])
+  }, [session, logout, attempt])
 
   const login = useCallback(async (email: string, password: string) => {
+    const generation = ++loginGeneration.current
     const next = await loginRequest(email, password)
-    sessionStorage.setItem(STORAGE_KEY, next)
+    if (generation !== loginGeneration.current) return
+    const replacement = { token: next }
+    activeSession.current = replacement
     setReady(false)
-    setToken(next)
+    setUser(null)
+    setError(null)
+    setSession(replacement)
+    persistSession(replacement)
   }, [])
 
   const value = useMemo<AuthValue>(
-    () => ({ token, user, ready, login, logout }),
-    [token, user, ready, login, logout],
+    () => ({ token, user, ready, error, retry, login, logout }),
+    [token, user, ready, error, retry, login, logout],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

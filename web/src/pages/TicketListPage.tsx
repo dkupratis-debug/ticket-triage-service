@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router'
 import { ApiError, listTickets, TICKET_PAGE_SIZE } from '../api.ts'
 import { useAuth } from '../auth.tsx'
@@ -11,30 +11,46 @@ export function TicketListPage() {
   const [category, setCategory] = useState<Category | ''>('')
   const [priority, setPriority] = useState<Priority | ''>('')
   const [offset, setOffset] = useState(0)
-  const [tickets, setTickets] = useState<Ticket[] | null>(null)
-  const [error, setError] = useState<string | null>(null)
+  const [attempt, setAttempt] = useState(0)
+  const query = useMemo(
+    () => ({ token, status, category, priority, offset, attempt }),
+    [token, status, category, priority, offset, attempt],
+  )
+  const [result, setResult] = useState<{
+    query: typeof query
+    tickets: Ticket[] | null
+    error: string | null
+  } | null>(null)
+  // Rows belong to the exact query that loaded them. Changed filters and
+  // pages must not relabel a previous response while the next one is pending.
+  const current = result?.query === query ? result : null
+  const tickets = current?.tickets ?? null
+  const error = current?.error ?? null
+  const loading = current === null
 
   useEffect(() => {
-    if (token === null) {
+    if (query.token === null) {
       return
     }
     let cancelled = false
-    listTickets(token, logout, { status, category, priority, offset })
+    listTickets(query.token, logout, query)
       .then((rows) => {
         if (!cancelled) {
-          setTickets(rows)
-          setError(null)
+          setResult({ query, tickets: rows, error: null })
         }
       })
       .catch((caught: unknown) => {
         if (!cancelled && !(caught instanceof ApiError && caught.status === 401)) {
-          setError(caught instanceof Error ? caught.message : 'Could not load tickets.')
+          setResult({
+            query, tickets: null,
+            error: caught instanceof Error ? caught.message : 'Could not load tickets.',
+          })
         }
       })
     return () => {
       cancelled = true
     }
-  }, [token, logout, status, category, priority, offset])
+  }, [query, logout])
 
   return (
     <section>
@@ -97,8 +113,15 @@ export function TicketListPage() {
           </select>
         </label>
       </div>
-      {error ? <p role="alert">{error}</p> : null}
-      {tickets === null ? <p className="muted">Loading…</p> : null}
+      {error ? (
+        <div>
+          <p role="alert">{error}</p>
+          <button type="button" onClick={() => setAttempt((value) => value + 1)}>
+            Retry loading tickets
+          </button>
+        </div>
+      ) : null}
+      {loading ? <p className="muted" role="status">Loading tickets…</p> : null}
       {tickets !== null && tickets.length === 0 ? <p>No tickets match these filters.</p> : null}
       {tickets !== null && tickets.length > 0 ? (
         <table>
@@ -129,7 +152,7 @@ export function TicketListPage() {
       <div className="pager">
         <button
           type="button"
-          disabled={offset === 0 || tickets === null}
+          disabled={offset === 0 || loading}
           onClick={() => setOffset((current) => Math.max(0, current - TICKET_PAGE_SIZE))}
         >
           Previous

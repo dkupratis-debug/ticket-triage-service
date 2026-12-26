@@ -9,15 +9,24 @@ import { CATEGORIES, PRIORITIES, STATUS_LABELS } from '../types.ts'
 export function TicketDetailPage() {
   const { id } = useParams()
   const ticketId = Number(id)
+  if (!id || !/^\d+$/.test(id) || !Number.isSafeInteger(ticketId) || ticketId < 1) {
+    return <p>That ticket id is not valid.</p>
+  }
+  // A new URL starts fresh, including any in-flight save from the old ticket.
+  return <TicketDetails key={ticketId} ticketId={ticketId} />
+}
+
+function TicketDetails({ ticketId }: { ticketId: number }) {
   const { token, user, logout } = useAuth()
   const [ticket, setTicket] = useState<Ticket | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [priority, setPriority] = useState<Priority>('normal')
   const [category, setCategory] = useState<Category>('other')
   const [pending, setPending] = useState(false)
+  const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
-    if (token === null || !Number.isInteger(ticketId)) {
+    if (token === null) {
       return
     }
     let cancelled = false
@@ -42,11 +51,7 @@ export function TicketDetailPage() {
     return () => {
       cancelled = true
     }
-  }, [token, logout, ticketId])
-
-  if (!Number.isInteger(ticketId)) {
-    return <p>That ticket id is not valid.</p>
-  }
+  }, [token, logout, ticketId, attempt])
 
   async function saveOverride(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -114,7 +119,12 @@ export function TicketDetailPage() {
         <Link to="/">Back to tickets</Link>
       </p>
       {error ? <p role="alert">{error}</p> : null}
-      {ticket === null ? <p className="muted">Loading…</p> : null}
+      {ticket === null && error === null ? <p className="muted" role="status">Loading ticket…</p> : null}
+      {ticket === null && error !== null ? (
+        <button type="button" onClick={() => { setError(null); setAttempt((value) => value + 1) }}>
+          Retry loading ticket
+        </button>
+      ) : null}
       {ticket ? (
         <>
           <header className="page-head">
@@ -151,6 +161,7 @@ export function TicketDetailPage() {
                 Category
                 <select
                   value={category}
+                  disabled={pending}
                   onChange={(event) => setCategory(event.target.value as Category)}
                 >
                   {CATEGORIES.map((item) => (
@@ -164,6 +175,7 @@ export function TicketDetailPage() {
                 Priority
                 <select
                   value={priority}
+                  disabled={pending}
                   onChange={(event) => setPriority(event.target.value as Priority)}
                 >
                   {PRIORITIES.map((item) => (
