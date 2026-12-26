@@ -10,6 +10,8 @@ from ticket_triage.seed import DEV_ADMIN_EMAIL, DEV_AGENT_EMAIL, seed
 # Create, triage, and override stay available. This stops the table from growing
 # without bound on a free instance that strangers can write to.
 DEMO_TICKET_LIMIT = 200
+# PostgreSQL transaction lock used only for the demo count-and-insert path.
+DEMO_CAP_LOCK_KEY = 582020
 
 
 def reset_demo_data(session: Session) -> bool:

@@ -3,12 +3,12 @@
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
 from ticket_triage.config import demo_mode
 from ticket_triage.db import get_session
-from ticket_triage.demo import DEMO_TICKET_LIMIT
+from ticket_triage.demo import DEMO_CAP_LOCK_KEY, DEMO_TICKET_LIMIT
 from ticket_triage.models import Ticket, TicketStatus, User, UserRole
 from ticket_triage.schemas import TicketCreate, TicketRead, TicketUpdate
 from ticket_triage.security import CurrentUser
@@ -42,9 +42,16 @@ def _apply_triage(ticket: Ticket, stated_priority: str | None = None) -> None:
 
 
 def _reject_demo_ticket_overflow(session: Session) -> None:
-    """Stop the public demo from accumulating tickets without bound."""
+    """Reserve the demo's remaining capacity until create commits or rolls back.
+
+    Concurrent transactions must count after the preceding create finishes;
+    otherwise two requests can both claim the final slot.
+    """
     if not demo_mode():
         return
+    session.execute(
+        text("SELECT pg_advisory_xact_lock(:key)"), {"key": DEMO_CAP_LOCK_KEY}
+    )
     count = session.scalar(select(func.count()).select_from(Ticket)) or 0
     if count >= DEMO_TICKET_LIMIT:
         raise HTTPException(

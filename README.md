@@ -42,7 +42,7 @@ An agent opens a ticket and the service answers with a category, a priority, and
 - `POST /tickets/{id}/retriage` runs the rules again from the current title and description.
 - `PATCH` can set `priority` or `category`. That manual override stays in place when triage runs again.
 - `POST /auth/token` is the OAuth2 password flow and returns a short-lived JWT. `GET /auth/me` returns the signed-in user.
-- The browser stores the token in `sessionStorage` and returns to the login page on a 401.
+- The browser keeps the token in `sessionStorage` when available and otherwise uses memory for the current visit. A 401 signs out only the session that made that request. A failed identity check offers retry before account controls are shown.
 - The detail page shows the triage reason. Agents see the ticket screens. The user list and the Close ticket button are for admins.
 - `GET /health` reports that the process is up. It does not touch the database.
 - CORS allows only the origins in `CORS_ORIGINS`. The value `*` is rejected.
@@ -167,6 +167,12 @@ pytest
 ```
 
 From `web/`:
+
+Frontend regressions include delayed filter responses, failed-load recovery, paging while a request is pending, and saves that finish after navigation to another ticket. These tests use controlled HTTP responses; they do not replace the PostgreSQL-backed API tests.
+
+Session tests cover denied browser storage, stale unauthorized responses, and abandoned logins. Logout always clears the current page's session; if the browser refuses storage removal, an older stored token can remain. Logout is not server-side token revocation.
+
+PostgreSQL regressions exercise two independent transactions competing for the final demo ticket slot, release after commit or rollback, and simultaneous attempts to create the same user. The demo cap is serialized until the insert finishes; the database's email uniqueness constraint remains authoritative, with a duplicate reported as HTTP 409.
 
 ```bash
 npm run lint

@@ -3,7 +3,9 @@
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException
+from psycopg.errors import UniqueViolation
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 
 from ticket_triage.config import demo_mode
 from ticket_triage.models import User
@@ -42,7 +44,21 @@ def create_user(
         is_active=True,
     )
     session.add(user)
-    session.commit()
+    try:
+        session.commit()
+    except IntegrityError as exc:
+        session.rollback()
+        # Another request can create this email after the friendly precheck.
+        # Only this actual unique constraint maps to the duplicate contract;
+        # unrelated database errors must remain errors.
+        if (
+            isinstance(exc.orig, UniqueViolation)
+            and exc.orig.diag.constraint_name == "users_email_key"
+        ):
+            raise HTTPException(
+                status_code=409, detail="A user with this email already exists"
+            ) from exc
+        raise
     session.refresh(user)
     return user
 
